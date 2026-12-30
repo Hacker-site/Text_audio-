@@ -1,15 +1,17 @@
 """Run the real bot.run() against a local stand-in for the Telegram, TTS and STT HTTP APIs."""
 import asyncio
 import time
+from functools import partial
 
 from aiogram.methods import GetMe
 from aiohttp import web
 from conftest import ADMIN, make_settings, tone
 
 from bot import run
+from services.storage.github_backup import GitHubBackup
 
 
-async def test_real_startup_text_to_voice_and_voice_to_text(tmp_path):
+async def test_real_startup_text_to_voice_and_voice_to_text(tmp_path, monkeypatch):
     audio = tone(tmp_path / "reply.mp3", 1).read_bytes()
     voice = tone(tmp_path / "note.ogg", 2).read_bytes()
     sent: list[tuple[str, str]] = []
@@ -60,7 +62,22 @@ async def test_real_startup_text_to_voice_and_voice_to_text(tmp_path):
         await request.post()
         return web.json_response({"language": "en", "segments": [{"start": 0, "end": 1, "text": "Hi."}]})
 
+    stored: list[str] = []          # database files committed to the fake GitHub repo
+
+    async def github_repo(_):
+        return web.json_response({"private": True})
+
+    async def github_get(_):
+        return web.Response(status=404)
+
+    async def github_put(request):
+        stored.append((await request.json())["content"])
+        return web.json_response({}, status=201)
+
     app = web.Application()
+    app.router.add_get("/repos/me/data", github_repo)
+    app.router.add_get("/repos/me/data/contents/bot.db", github_get)
+    app.router.add_put("/repos/me/data/contents/bot.db", github_put)
     app.router.add_post("/bot{token}/{method}", api)
     app.router.add_get("/file/bot{token}/{path:.*}", download)
     app.router.add_post("/v1/audio/speech", speech)
@@ -71,9 +88,11 @@ async def test_real_startup_text_to_voice_and_voice_to_text(tmp_path):
     await site.start()
     url = f"http://127.0.0.1:{runner.addresses[0][1]}"
 
+    monkeypatch.setattr("bot.GitHubBackup", partial(GitHubBackup, api=url))
     settings = make_settings(
         tmp_path, TELEGRAM_API_URL=url, TTS_PROVIDER="openai", OPENAI_TTS_API_KEY="k",
-        OPENAI_TTS_BASE_URL=f"{url}/v1", STT_PROVIDER="openai", STT_API_KEY="k", STT_API_BASE_URL=f"{url}/v1")
+        OPENAI_TTS_BASE_URL=f"{url}/v1", STT_PROVIDER="openai", STT_API_KEY="k", STT_API_BASE_URL=f"{url}/v1",
+        GITHUB_BACKUP_REPO="me/data", GITHUB_BACKUP_TOKEN="test-token")
     bot_task = asyncio.create_task(run(settings))
     waiter = asyncio.create_task(finished.wait())
     try:
@@ -88,3 +107,4 @@ async def test_real_startup_text_to_voice_and_voice_to_text(tmp_path):
         await runner.cleanup()
     methods = [method for method, _ in sent]
     assert "sendaudio" in methods and methods.count("senddocument") == 2   # MP3, TXT, SRT
+    assert stored                      # database saved to GitHub during shutdown

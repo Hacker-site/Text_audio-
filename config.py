@@ -54,6 +54,10 @@ class Settings:
     data_dir: Path = Path("data")
     database_url: str = field(default="sqlite:///data/bot.db", repr=False)
 
+    github_backup_repo: str = ""
+    github_backup_token: str = field(default="", repr=False)
+    github_backup_interval: int = 300
+
     telegram_api_url: str = ""
     telegram_api_local: bool = False
     max_download_mb: int = 20
@@ -132,6 +136,15 @@ def load_settings(env: dict | None = None) -> Settings:
     cap_down, cap_up = (2000, 2000) if api_url and api_local else (20, 47)
     data_dir = Path(_str(env, "DATA_DIR", "data")).resolve()
 
+    database_url = _str(env, "DATABASE_URL", f"sqlite:///{data_dir / 'bot.db'}")
+    backup_repo = _str(env, "GITHUB_BACKUP_REPO").removeprefix("https://github.com/").strip("/")
+    backup_repo = backup_repo.removesuffix(".git")
+    backup_token = _str(env, "GITHUB_BACKUP_TOKEN")
+    if bool(backup_repo) != bool(backup_token):
+        raise ConfigError("Set both GITHUB_BACKUP_REPO and GITHUB_BACKUP_TOKEN, or neither")
+    if backup_repo and (backup_repo.count("/") != 1 or not database_url.startswith("sqlite:///")):
+        raise ConfigError("GitHub backup needs GITHUB_BACKUP_REPO as owner/name and the default SQLite database")
+
     s_int = lambda key, default, minimum=1: _int(env, key, default, minimum)  # noqa: E731
     return Settings(
         bot_token=token,
@@ -140,7 +153,10 @@ def load_settings(env: dict | None = None) -> Settings:
         bot_username=_str(env, "BOT_USERNAME").lstrip("@"),
         default_mode=mode,
         data_dir=data_dir,
-        database_url=_str(env, "DATABASE_URL", f"sqlite:///{data_dir / 'bot.db'}"),
+        database_url=database_url,
+        github_backup_repo=backup_repo,
+        github_backup_token=backup_token,
+        github_backup_interval=s_int("GITHUB_BACKUP_INTERVAL", 300, 30),
         telegram_api_url=api_url,
         telegram_api_local=api_local,
         max_download_mb=min(s_int("MAX_DOWNLOAD_MB", cap_down), cap_down),

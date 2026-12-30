@@ -11,7 +11,7 @@ A Telegram bot for **Text → Voice** and **Audio → Text** in Hindi, English a
 - **Never silently truncates:** over-limit input is refused with a message, oversized output is split into numbered parts, and a failed chunk fails the whole job.
 - **Background queue:** progress bar, cancel button, retries, per-job timeout, resume after restart, automatic temp-file cleanup.
 - **Admin panel:** public/private mode, approvals, ban/unban, statistics, broadcast, maintenance, provider switching.
-- **Database:** SQLite by default, PostgreSQL through `DATABASE_URL`.
+- **Database:** SQLite by default (optionally backed up to a private GitHub repo), PostgreSQL through `DATABASE_URL`.
 
 ## Credentials you need
 
@@ -87,16 +87,20 @@ sudo systemctl daemon-reload && sudo systemctl enable --now voicebot
 journalctl -u voicebot -f
 ```
 
-## Render
+## Render (free) with the database in GitHub
 
-`render.yaml` defines a **paid background worker** with a persistent disk: in Render choose **New → Blueprint**, pick this repo and enter the secrets.
+1. Create a new **private** GitHub repository, e.g. `voicebot-data`, with "Add a README" ticked. It must be separate from the code repo.
+2. GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate. Repository access: **Only select repositories** → `voicebot-data`. Permissions: **Contents: Read and write**. Note the expiry date.
+3. Get `BOT_TOKEN` (@BotFather), your numeric ID (@userinfobot) and a free key from console.groq.com.
+4. On render.com sign in with GitHub → **New → Blueprint** → this repo. Enter `BOT_TOKEN`, `ADMIN_IDS`, `STT_API_KEY`, `GITHUB_BACKUP_REPO` (`yourname/voicebot-data`), `GITHUB_BACKUP_TOKEN`.
+5. When the log shows `started`, send `/start` to the bot.
+6. Free services sleep after 15 minutes without web traffic, which stops the bot. Add an HTTP monitor (e.g. uptimerobot.com) for `https://YOUR-APP.onrender.com/health` every 10 minutes.
 
-Free plan caveats ([Render's description](https://render.com/articles/do-render-apps-sleep-or-have-cold-starts)):
+**Free plan limits** ([Render](https://render.com/articles/do-render-apps-sleep-or-have-cold-starts)): 750 instance hours per month, enough for one always-on service. Render can restart it at any time. Keeping it awake with a monitor is a workaround, not a guarantee; for reliable service use a paid plan.
 
-- There are no free background workers.
-- A free web service sleeps after 15 minutes without inbound traffic, which stops a polling bot. The bot serves `/health` when `PORT` is set, but an always-on bot should use a paid plan.
-- Files are lost when a free service spins down, so SQLite would lose users and settings. Use an external PostgreSQL (`DATABASE_URL`). Render's free Postgres expires after 30 days.
-- Small instances cannot run local Whisper. Use `STT_PROVIDER=openai`.
+**Database backup behaviour:** saved every `GITHUB_BACKUP_INTERVAL` seconds (300) when changed and at shutdown. A crash or a redeploy can lose changes from the last few minutes. "My Files" entries and preferences are included; audio and unfinished jobs' files are not. Run one instance only.
+
+For a paid plan, change `render.yaml` to `type: worker`, `plan: starter` and add a disk mounted at `/app/data`.
 
 ## Termux (testing only; not verified)
 

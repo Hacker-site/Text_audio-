@@ -174,7 +174,7 @@ async def test_request_approve_and_unknown_command(harness):
     await send(5, "/start")
     await send.press(5, "access:request")
     assert any("Access request" in (getattr(r, "text", "") or "") for r in send.requests())
-    await send.press(5, f"adm:approve:5")          # a non-admin cannot approve themselves
+    await send.press(5, "adm:approve:5")          # a non-admin cannot approve themselves
     assert (await app.repo.get_user(5))["status"] == "pending"
     await send.press(ADMIN, "adm:approve:5")
     assert (await app.repo.get_user(5))["status"] == "approved"

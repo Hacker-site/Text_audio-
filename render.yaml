@@ -1,22 +1,23 @@
-# Paid background worker with a persistent disk. See README for the free-plan caveats.
+# Free Render web service. The database is kept in a private GitHub repository (see README).
 services:
-  - type: worker
+  - type: web
     name: webcyber-ai-voice-bot
     runtime: docker
-    plan: starter
-    disk:
-      name: bot-data
-      mountPath: /app/data
-      sizeGB: 5
+    plan: free
+    healthCheckPath: /health
     envVars:
       - key: BOT_TOKEN
         sync: false
       - key: ADMIN_IDS
         sync: false
-      - key: STT_PROVIDER
-        value: openai
       - key: STT_API_KEY
         sync: false
+      - key: GITHUB_BACKUP_REPO
+        sync: false
+      - key: GITHUB_BACKUP_TOKEN
+        sync: false
+      - key: STT_PROVIDER
+        value: openai
       - key: TTS_PROVIDER
         value: edge
       - key: BOT_MODE

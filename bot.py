@@ -6,6 +6,7 @@ import contextlib
 import logging
 import shutil
 import sys
+from pathlib import Path
 
 from aiogram import Bot, Dispatcher, Router
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -21,6 +22,7 @@ from database.repo import Repo
 from handlers import inputs, menu
 from handlers.context import App
 from handlers.middlewares import AccessMiddleware
+from services.storage.github_backup import BackupError, GitHubBackup
 from services.storage.tempfiles import JobStorage
 from services.stt.manager import STTManager
 from services.tts.manager import TTSManager
@@ -100,6 +102,15 @@ async def run(settings: Settings) -> None:
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             raise ConfigError(f"{tool} is not installed. Install FFmpeg first.")
+    backup = None
+    if settings.github_backup_repo:
+        backup = GitHubBackup(settings.github_backup_repo, settings.github_backup_token,
+                              Path(settings.database_url.removeprefix("sqlite:///")))
+        try:
+            if await backup.restore():
+                log.info("database restored from GitHub")
+        except BackupError as exc:
+            raise ConfigError(f"GitHub backup: {exc}") from exc
     db = Database(settings.database_url)
     await db.connect()
     repo = Repo(db)
@@ -114,7 +125,7 @@ async def run(settings: Settings) -> None:
     dispatcher = build_dispatcher(app)
 
     health = await start_health_server(settings.health_port) if settings.health_port else None
-    cleaner = None
+    cleaner = saver = None
     try:
         me = await bot.get_me()
         if settings.bot_username and settings.bot_username.lower() != (me.username or "").lower():
@@ -127,12 +138,22 @@ async def run(settings: Settings) -> None:
                     scope=BotCommandScopeChat(chat_id=admin_id))
         await queue.start()
         cleaner = asyncio.create_task(cleanup_loop(app))
+        if backup:
+            saver = asyncio.create_task(backup.run(settings.github_backup_interval))
         log.info("@%s started (mode: %s)", me.username, await app.access.mode())
         await dispatcher.start_polling(bot, allowed_updates=["message", "callback_query"])
     finally:
         if cleaner:
             cleaner.cancel()
         await queue.stop()
+        if saver:
+            saver.cancel()
+            await asyncio.gather(saver, return_exceptions=True)
+        if backup:
+            try:
+                await backup.upload()
+            except Exception:
+                log.exception("final database backup failed")
         if health:
             await health.cleanup()
         await bot.session.close()
@@ -144,7 +165,7 @@ def main() -> None:
         settings = load_settings()
         setup_logging(settings.log_level, (settings.bot_token, settings.google_tts_api_key,
                                            settings.openai_tts_api_key, settings.stt_api_key,
-                                           settings.database_url))
+                                           settings.database_url, settings.github_backup_token))
         asyncio.run(run(settings))
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
