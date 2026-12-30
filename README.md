@@ -1,0 +1,216 @@
+# 🎙️ WEBCYBER AI VOICE BOT
+
+A Telegram bot for **Text → Voice** and **Audio → Text** in Hindi, English and other languages.
+
+टेक्स्ट को आवाज़ में और ऑडियो को टेक्स्ट में बदलने वाला Telegram बॉट।
+
+## Features
+
+- **Text to voice:** long messages (Telegram's split pieces are rejoined), UTF-8/UTF-16 `.txt` files, ordered chunking and merging, female/male voices, speed, pitch, MP3 / WAV / OGG.
+- **Audio to text:** voice notes, video notes and MP3, WAV, M4A, OGG, OPUS, FLAC, AAC and more. Splits at pauses, merges in order, automatic language detection, paragraphs, TXT and SRT.
+- **Never silently truncates:** over-limit input is refused with a message, oversized output is split into numbered parts, and a failed chunk fails the whole job.
+- **Background queue:** progress bar, cancel button, retries, per-job timeout, resume after restart, automatic temp-file cleanup.
+- **Admin panel:** public/private mode, approvals, ban/unban, statistics, broadcast, maintenance, provider switching.
+- **Database:** SQLite by default, PostgreSQL through `DATABASE_URL`.
+
+## Credentials you need
+
+| What | Where to get it | Required? |
+|---|---|---|
+| `BOT_TOKEN` | @BotFather → `/newbot` | Yes |
+| `ADMIN_IDS` | your numeric ID, e.g. from @userinfobot | Yes |
+| `STT_API_KEY` | console.groq.com (or OpenAI) | For API transcription; not needed with local faster-whisper |
+| `GOOGLE_TTS_API_KEY` | Google Cloud, enable Text-to-Speech API | Only for `TTS_PROVIDER=google` |
+| `OPENAI_TTS_API_KEY` | platform.openai.com | Only for `TTS_PROVIDER=openai` |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | my.telegram.org | Only for files over 20 MB |
+
+The default voice engine (`edge`) needs no key.
+
+> ⚠️ **This repository is public.** Put secrets only in `.env` (git-ignored) or your host's environment settings. If a token is ever committed, revoke it in @BotFather.
+
+## Quick start (Linux)
+
+```bash
+sudo apt update && sudo apt install -y python3 python3-venv ffmpeg git
+git clone https://github.com/Hacker-site/Text_audio-.git && cd Text_audio-
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+nano .env          # set BOT_TOKEN, ADMIN_IDS, STT_API_KEY
+python bot.py
+```
+
+Python 3.11 or newer is recommended. When the log shows `@yourbot started`, open the bot in Telegram, press **Start**, then send `/admin`. It starts in **private** mode; send `/public` to open it.
+
+### Local (offline) transcription
+
+```bash
+pip install -r requirements-local-stt.txt
+# in .env:  STT_PROVIDER=faster_whisper   WHISPER_MODEL=small
+```
+
+The model downloads on first use. Plan for about 2 GB RAM with `small`; CPU transcription of long audio is slow, so raise `JOB_TIMEOUT` if needed.
+
+## Docker
+
+```bash
+cp .env.example .env && nano .env
+docker compose up -d --build
+docker compose logs -f bot
+# with local faster-whisper:
+LOCAL_STT=true docker compose up -d --build
+```
+
+## Linux VPS with systemd
+
+Create `/etc/systemd/system/voicebot.service` (adjust user and paths), using the virtualenv from Quick start:
+
+```ini
+[Unit]
+Description=WEBCYBER AI Voice Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=voicebot
+WorkingDirectory=/opt/Text_audio-
+ExecStart=/opt/Text_audio-/.venv/bin/python bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now voicebot
+journalctl -u voicebot -f
+```
+
+## Render
+
+`render.yaml` defines a **paid background worker** with a persistent disk: in Render choose **New → Blueprint**, pick this repo and enter the secrets.
+
+Free plan caveats ([Render's description](https://render.com/articles/do-render-apps-sleep-or-have-cold-starts)):
+
+- There are no free background workers.
+- A free web service sleeps after 15 minutes without inbound traffic, which stops a polling bot. The bot serves `/health` when `PORT` is set, but an always-on bot should use a paid plan.
+- Files are lost when a free service spins down, so SQLite would lose users and settings. Use an external PostgreSQL (`DATABASE_URL`). Render's free Postgres expires after 30 days.
+- Small instances cannot run local Whisper. Use `STT_PROVIDER=openai`.
+
+## Termux (testing only; not verified)
+
+```bash
+pkg update && pkg install python ffmpeg git rust binutils
+git clone https://github.com/Hacker-site/Text_audio-.git && cd Text_audio-
+pip install aiogram==3.34.0 edge-tts==7.4.3 aiosqlite==0.22.1 python-dotenv==1.2.5
+cp .env.example .env && nano .env && python bot.py
+```
+
+Use `STT_PROVIDER=openai`: faster-whisper is not practical on Termux. Some packages may compile from source and take a long time or fail on certain devices.
+
+## Storage and background work
+
+| Component | Needs persistence? | Notes |
+|---|---|---|
+| `DATA_DIR` (SQLite, job files, models) | **Yes** | Without it you lose users, settings and unfinished jobs on redeploy |
+| PostgreSQL (optional) | Yes (managed by host) | Job files and models still live in `DATA_DIR` |
+| Bot process | Must run continuously | The job workers run inside it; no separate worker or Redis |
+| Local Bot API server (optional) | Yes | Stores downloaded Telegram files |
+
+Run **exactly one instance** per bot token. The queue is in-process and Telegram polling does not allow two consumers.
+
+## Environment variables
+
+See [`.env.example`](.env.example) for every variable.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BOT_TOKEN`, `ADMIN_IDS` | — | Required |
+| `BOT_NAME`, `BOT_USERNAME` | project name, empty | Display name; username is only checked against the token |
+| `BOT_MODE` | `private` | Initial mode |
+| `DATA_DIR`, `DATABASE_URL` | `data`, SQLite inside it | Storage |
+| `TTS_PROVIDER`, `TTS_FALLBACK_PROVIDERS` | `edge`, none | `edge`, `google`, `openai` |
+| `STT_PROVIDER`, `STT_FALLBACK_PROVIDERS` | `faster_whisper` (`openai` in `.env.example`) | `faster_whisper`, `openai` |
+| `STT_API_BASE_URL`, `STT_API_MODEL` | Groq, `whisper-large-v3-turbo` | For OpenAI use `https://api.openai.com/v1` and `whisper-1` |
+| `MAX_TTS_CHARS`, `MAX_AUDIO_MINUTES` | 200000, 240 | Input limits |
+| `MAX_DOWNLOAD_MB`, `MAX_UPLOAD_MB` | 20, 47 | Up to 2000 with a local Bot API server |
+| `WORKERS`, `MAX_QUEUE_SIZE`, `MAX_ACTIVE_JOBS_PER_USER` | 2, 100, 2 | Queue |
+| `RATE_LIMIT_MESSAGES_PER_MINUTE`, `RATE_LIMIT_JOBS_PER_HOUR` | 30, 20 | Per user |
+| `JOB_TIMEOUT`, `REQUEST_TIMEOUT`, `FFMPEG_TIMEOUT`, `RETRIES` | 7200, 180, 1800, 3 | Seconds / attempts |
+
+## Admin commands
+
+Only IDs in `ADMIN_IDS` can use these. Separate several admins with commas. Admins cannot be banned from the bot.
+
+| Command | Action |
+|---|---|
+| `/admin` | Button control panel |
+| `/public`, `/private` | Who can use the bot |
+| `/maintenance [on\|off]` | Block non-admins |
+| `/status` | Mode, user counts, active users, jobs, providers |
+| `/users` | User list |
+| `/adduser ID`, `/removeuser ID` | Grant / revoke private-mode access |
+| `/ban ID`, `/unban ID` | Block / unblock |
+| `/broadcast text` | Message everyone (asks to confirm); can also reply to a message |
+| `/settings` | Switch TTS/STT provider, view limits |
+
+In private mode a new user sees **Request access**, and admins get Approve / Ban buttons. In public mode `/removeuser` does not block anyone; use `/ban`.
+
+## Files over 20 MB
+
+Telegram's cloud Bot API lets bots download 20 MB and upload 50 MB. For up to 2000 MB, run your own Bot API server (this setup has not been tested here):
+
+1. Set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in `.env`.
+2. Log the bot out of the cloud API once: open `https://api.telegram.org/bot<TOKEN>/logOut`.
+3. Add to `.env`: `TELEGRAM_API_URL=http://telegram-bot-api:8081`, `TELEGRAM_API_LOCAL=true`, `MAX_DOWNLOAD_MB=2000`, `MAX_UPLOAD_MB=2000`.
+4. `docker compose --profile large-files up -d --build`
+
+Keep free disk space of several times the largest file.
+
+## Project structure
+
+```
+bot.py  config.py
+admin/       access rules and admin panel
+handlers/    Telegram messages and buttons
+keyboards/   inline keyboards
+services/    tts/  stt/  audio/  storage/
+workers/     job queue and processors
+database/    SQLite / PostgreSQL
+utils/       errors (Hindi+English), chunking, security, logging
+tests/
+```
+
+To add a provider, subclass `TTSProvider` or `STTProvider` and register it in the matching `manager.py`.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+# optional, against a disposable database:
+TEST_POSTGRES_URL=postgresql://user:pass@localhost/testdb pytest
+```
+
+Tests use real FFmpeg and fake Telegram/speech services; they do not prove that any live provider works with your account.
+
+## Known limitations
+
+- `edge` is an **unofficial** Microsoft service: no guarantee, no quota promise, it can stop working. For a dependable service use `google` or `openai` and set `TTS_FALLBACK_PROVIDERS`.
+- API providers have their own quotas and prices. A long recording can exceed a free tier; the job then fails with a quota message.
+- Edge has no Punjabi voice. Automatic voice language is chosen from the script of the whole text, so Marathi text picks Hindi unless you select Marathi.
+- Transcription quality depends on the model and audio. If there is no pause near a chunk boundary, a word there can occasionally be lost or repeated (or split, with models that give no timestamps).
+- Providers without timestamps produce TXT but no SRT.
+- One bot instance only. A broadcast that is interrupted by a restart does not resume.
+- Banning a user does not stop a job that is already queued.
+- Private chats only; group messages are ignored.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Configuration error` | Check `.env` |
+| `ffmpeg is not installed` | Install FFmpeg |
+| `Conflict: terminated by other getUpdates` | Stop the other running copy |
+| "No speech provider is configured" | Set the API key, or install `requirements-local-stt.txt` |

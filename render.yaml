@@ -1,0 +1,23 @@
+# Paid background worker with a persistent disk. See README for the free-plan caveats.
+services:
+  - type: worker
+    name: webcyber-ai-voice-bot
+    runtime: docker
+    plan: starter
+    disk:
+      name: bot-data
+      mountPath: /app/data
+      sizeGB: 5
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: STT_PROVIDER
+        value: openai
+      - key: STT_API_KEY
+        sync: false
+      - key: TTS_PROVIDER
+        value: edge
+      - key: BOT_MODE
+        value: private
