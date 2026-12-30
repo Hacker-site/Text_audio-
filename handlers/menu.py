@@ -106,7 +106,7 @@ async def menu(query: CallbackQuery, app: App):
     elif page == "voices":
         providers = app.tts.chain(await app.tts_provider())
         lang = prefs.tts_lang
-        if lang == "auto" or not providers:
+        if not providers or (lang == "auto" and not providers[0].multilingual):
             await query.answer("First choose a voice language under 🌐. पहले भाषा चुनें।", show_alert=True)
             return
         await _edit(query, "🗣️ Choose a voice", menus.voices_menu(providers[0].voices(lang), prefs.voice))
@@ -166,6 +166,13 @@ async def set_option(query: CallbackQuery, app: App):
 async def set_voice(query: CallbackQuery, app: App):
     prefs = await app.repo.get_prefs(query.from_user.id)
     prefs.voice = query.data.removeprefix("voice:")
+    # Remember the gender too, so a fallback engine uses a matching voice.
+    providers = app.tts.chain(await app.tts_provider())
+    if prefs.voice and providers:
+        lang = "en" if prefs.tts_lang == "auto" else prefs.tts_lang
+        for voice in providers[0].voices(lang):
+            if voice.id == prefs.voice:
+                prefs.gender = voice.gender
     await app.repo.save_prefs(query.from_user.id, prefs)
     await _voice_screen(query, app)
     await query.answer("Saved ✅")

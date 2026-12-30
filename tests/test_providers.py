@@ -37,7 +37,7 @@ async def test_gemini_request_and_audio(tmp_path, settings):
     result = await manager.synthesize("आज मैं बहुत खुश हूँ!", Preferences(gender="male"), "gemini", tmp_path)
     await runner.cleanup()
     assert result.files[0].stat().st_size > 0 and seen["key"] == "k"
-    assert seen["generation_config"]["speech_config"] == [{"voice": "Charon"}]
+    assert seen["generation_config"]["speech_config"] == [{"voice": "Achird"}]
     assert "emotion" in seen["input"][0]["content"][0]["annotations"][0]["style"]
 
 
@@ -69,3 +69,12 @@ def test_song_lines_are_kept():
     lines = [Segment(0, 2, "first line"), Segment(2, 4, "second line"), Segment(8, 9, "third line"),
              Segment(9, 10, "fourth line")]
     assert to_paragraphs(lines) == "first line\nsecond line\n\nthird line\nfourth line"
+
+
+def test_gemini_offers_male_and_female_voices_for_every_language():
+    provider = GeminiTTS("k", "m", 10)
+    voices = provider.voices("auto")
+    assert {v.gender for v in voices} == {"female", "male"} and provider.multilingual
+    assert provider.pick_voice("hi", "female").id == "Sulafat"
+    assert provider.pick_voice("hi", "male").id == "Achird"
+    assert all(len(f"voice:{v.id}".encode()) <= 64 for v in voices)

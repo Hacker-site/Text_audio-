@@ -12,12 +12,24 @@ from services import http
 from services.tts.base import TTSProvider, Voice, VoiceOptions
 from utils.errors import ProviderError
 
-_VOICES = [("Sulafat", "female"), ("Charon", "male"), ("Kore", "female"), ("Puck", "male"),
-           ("Aoede", "female"), ("Achird", "male")]
+# (voice, gender, label). The first of each gender is the default.
+_VOICES = [
+    ("Sulafat", "female", "Sulafat - मीठी, गर्मजोशी"),
+    ("Achernar", "female", "Achernar - नरम, कोमल"),
+    ("Vindemiatrix", "female", "Vindemiatrix - सौम्य"),
+    ("Leda", "female", "Leda - जवान"),
+    ("Aoede", "female", "Aoede - हल्की, खुशनुमा"),
+    ("Achird", "male", "Achird - दोस्ताना"),
+    ("Algieba", "male", "Algieba - मुलायम"),
+    ("Umbriel", "male", "Umbriel - आरामदायक"),
+    ("Puck", "male", "Puck - जोशीली"),
+    ("Charon", "male", "Charon - समाचार जैसी"),
+]
 
-STYLE = ("Speak like a real person, never like a machine. Understand the meaning of the text and let "
-         "the matching emotion come through naturally: joy, sadness, anger, fear, surprise, love or calm. "
-         "Change tone and pauses as the story changes. Do not overact.")
+STYLE = ("Speak in a sweet, soft, warm and affectionate voice, like a real, kind person talking to someone "
+         "they care about, never like a machine or a news reader. Understand the meaning of the text and "
+         "let the matching emotion come through naturally: joy, sadness, anger, fear, surprise, love or "
+         "calm. Use natural pauses and breathing. Do not overact.")
 
 
 def _pace(speed: int) -> str:
@@ -45,6 +57,7 @@ class GeminiTTS(TTSProvider):
     name = "gemini"
     max_chars = 3000
     supports_pitch = False
+    multilingual = True
     url = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
     def __init__(self, api_key: str, model: str, timeout: float):
@@ -54,7 +67,7 @@ class GeminiTTS(TTSProvider):
         return bool(self.api_key)
 
     def voices(self, lang: str) -> list[Voice]:
-        return [Voice(v, lang, g, v) for v, g in _VOICES]   # every voice is multilingual
+        return [Voice(v, lang, g, label) for v, g, label in _VOICES]
 
     async def synthesize(self, text: str, options: VoiceOptions, target: Path) -> None:
         body = {

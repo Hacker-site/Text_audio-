@@ -26,6 +26,7 @@ class TTSProvider(ABC):
     max_bytes: int | None = None
     max_chars: int = 5000
     supports_pitch = True
+    multilingual = False   # True: the same voices speak every language
 
     @abstractmethod
     def available(self) -> bool: ...

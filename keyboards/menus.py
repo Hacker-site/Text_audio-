@@ -73,7 +73,8 @@ def voice_menu(prefs, supports_pitch: bool) -> InlineKeyboardMarkup:
 
 
 def voices_menu(voices, current: str) -> InlineKeyboardMarkup:
-    rows = [[_button(("✅ " if v.id == current else "") + f"{v.label} · {v.gender}", f"voice:{v.id}")]
+    rows = [[_button(("✅ " if v.id == current else "") + ("👩 " if v.gender == "female" else "👨 ") + v.label,
+                     f"voice:{v.id}")]
             for v in voices]
     return _markup([_button(("✅ " if not current else "") + "Automatic", "voice:")], *rows, [BACK])
 
