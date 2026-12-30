@@ -18,7 +18,11 @@ class ConfigError(RuntimeError):
 
 
 def _str(env, key: str, default: str = "") -> str:
-    return (env.get(key) or default).strip()
+    value = (env.get(key) or "").strip()
+    # Hosting dashboards keep quotes literally, which silently breaks API keys.
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1].strip()
+    return value or default
 
 
 def _int(env, key: str, default: int, minimum: int = 0) -> int:
@@ -72,6 +76,8 @@ class Settings:
     openai_tts_api_key: str = field(default="", repr=False)
     openai_tts_base_url: str = "https://api.openai.com/v1"
     openai_tts_model: str = "tts-1"
+    gemini_api_key: str = field(default="", repr=False)
+    gemini_tts_model: str = "gemini-3.8-flash-tts"
 
     stt_provider: str = "faster_whisper"
     stt_fallbacks: tuple[str, ...] = ()
@@ -80,7 +86,7 @@ class Settings:
     whisper_compute_type: str = "int8"
     stt_api_key: str = field(default="", repr=False)
     stt_api_base_url: str = "https://api.groq.com/openai/v1"
-    stt_api_model: str = "whisper-large-v3-turbo"
+    stt_api_model: str = "whisper-large-v3"
     stt_chunk_seconds: int = 600
     max_audio_minutes: int = 240
 
@@ -162,7 +168,9 @@ def load_settings(env: dict | None = None) -> Settings:
         max_download_mb=min(s_int("MAX_DOWNLOAD_MB", cap_down), cap_down),
         max_upload_mb=min(s_int("MAX_UPLOAD_MB", cap_up), cap_up),
         tts_provider=_str(env, "TTS_PROVIDER", "edge"),
-        tts_fallbacks=_list(env, "TTS_FALLBACK_PROVIDERS"),
+        tts_fallbacks=_list(env, "TTS_FALLBACK_PROVIDERS", "edge"),
+        gemini_api_key=_str(env, "GEMINI_API_KEY"),
+        gemini_tts_model=_str(env, "GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),
         tts_chunk_chars=s_int("TTS_CHUNK_CHARS", 2500, 100),
         max_tts_chars=s_int("MAX_TTS_CHARS", 200_000),
         tts_concurrency=s_int("TTS_CONCURRENCY", 3),
@@ -170,14 +178,14 @@ def load_settings(env: dict | None = None) -> Settings:
         openai_tts_api_key=_str(env, "OPENAI_TTS_API_KEY"),
         openai_tts_base_url=_str(env, "OPENAI_TTS_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
         openai_tts_model=_str(env, "OPENAI_TTS_MODEL", "tts-1"),
-        stt_provider=_str(env, "STT_PROVIDER", "faster_whisper"),
+        stt_provider=_str(env, "STT_PROVIDER", "openai" if _str(env, "STT_API_KEY") else "faster_whisper"),
         stt_fallbacks=_list(env, "STT_FALLBACK_PROVIDERS"),
         whisper_model=_str(env, "WHISPER_MODEL", "small"),
         whisper_device=_str(env, "WHISPER_DEVICE", "cpu"),
         whisper_compute_type=_str(env, "WHISPER_COMPUTE_TYPE", "int8"),
         stt_api_key=_str(env, "STT_API_KEY"),
         stt_api_base_url=_str(env, "STT_API_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/"),
-        stt_api_model=_str(env, "STT_API_MODEL", "whisper-large-v3-turbo"),
+        stt_api_model=_str(env, "STT_API_MODEL", "whisper-large-v3"),
         stt_chunk_seconds=s_int("STT_CHUNK_SECONDS", 600, 10),
         max_audio_minutes=s_int("MAX_AUDIO_MINUTES", 240),
         workers=s_int("WORKERS", 2),

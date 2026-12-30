@@ -12,6 +12,8 @@ services:
         sync: false
       - key: STT_API_KEY
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: GITHUB_BACKUP_REPO
         sync: false
       - key: GITHUB_BACKUP_TOKEN
@@ -19,6 +21,6 @@ services:
       - key: STT_PROVIDER
         value: openai
       - key: TTS_PROVIDER
-        value: edge
+        value: gemini
       - key: BOT_MODE
         value: private

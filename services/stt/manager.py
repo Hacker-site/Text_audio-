@@ -44,8 +44,10 @@ class STTManager:
 
     def chain(self, preferred: str) -> list[STTProvider]:
         names = [preferred, *self.settings.stt_fallbacks]
-        return [self.providers[n] for n in dict.fromkeys(names)
-                if n in self.providers and self.providers[n].available()]
+        chosen = [self.providers[n] for n in dict.fromkeys(names)
+                  if n in self.providers and self.providers[n].available()]
+        # A wrong provider name must not disable the bot while another one is configured.
+        return chosen or [p for p in self.providers.values() if p.available()]
 
     async def transcribe(self, source: Path, language: str, preferred: str, work: Path,
                          progress=None) -> TranscriptResult:

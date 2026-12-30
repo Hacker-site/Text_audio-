@@ -27,6 +27,7 @@ class OpenAICompatibleSTT(STTProvider):
             form.add_field("file", handle, filename=path.name, content_type="audio/flac")
             form.add_field("model", self.model)
             form.add_field("response_format", "verbose_json" if self.has_timestamps else "json")
+            form.add_field("temperature", "0")
             if language:
                 form.add_field("language", language)
             data = await http.post(f"{self.base_url}/audio/transcriptions", self.timeout, as_json=True,

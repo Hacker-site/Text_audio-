@@ -14,6 +14,7 @@ from database.repo import Preferences
 from services.audio import ffmpeg
 from services.tts.base import TTSProvider, VoiceOptions
 from services.tts.edge import EdgeTTS
+from services.tts.gemini import GeminiTTS
 from services.tts.google import GoogleTTS
 from services.tts.openai_compatible import OpenAICompatibleTTS
 from utils.errors import BotError, PermanentProviderError, ProviderError
@@ -34,6 +35,7 @@ class SpeechResult:
 def build_tts_providers(s: Settings) -> dict[str, TTSProvider]:
     return {p.name: p for p in (
         EdgeTTS(),
+        GeminiTTS(s.gemini_api_key, s.gemini_tts_model, s.request_timeout),
         GoogleTTS(s.google_tts_api_key, s.request_timeout),
         OpenAICompatibleTTS(s.openai_tts_api_key, s.openai_tts_base_url, s.openai_tts_model,
                             s.request_timeout),
@@ -49,8 +51,10 @@ class TTSManager:
 
     def chain(self, preferred: str) -> list[TTSProvider]:
         names = [preferred, *self.settings.tts_fallbacks]
-        return [self.providers[n] for n in dict.fromkeys(names)
-                if n in self.providers and self.providers[n].available()]
+        chosen = [self.providers[n] for n in dict.fromkeys(names)
+                  if n in self.providers and self.providers[n].available()]
+        # A wrong provider name must not disable the bot while another one is configured.
+        return chosen or [p for p in self.providers.values() if p.available()]
 
     async def synthesize(self, text: str, prefs: Preferences, preferred: str, work: Path,
                          progress=None) -> SpeechResult:

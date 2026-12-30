@@ -1,0 +1,71 @@
+import base64
+
+import pytest
+from aiohttp import web
+from conftest import FakeSTT, make_settings, tone
+
+from database.repo import Preferences
+from services.stt.manager import STTManager
+from services.stt.transcript import Segment, to_paragraphs
+from services.tts.gemini import GeminiTTS
+from services.tts.manager import TTSManager, build_tts_providers
+from utils.errors import BotError
+
+
+async def serve(handler):
+    app = web.Application()
+    app.router.add_post("/x", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", 0).start()
+    return runner, f"http://127.0.0.1:{runner.addresses[0][1]}/x"
+
+
+async def test_gemini_request_and_audio(tmp_path, settings):
+    wav = base64.b64encode(tone(tmp_path / "a.wav", 1).read_bytes()).decode()
+    seen = {}
+
+    async def handler(request):
+        seen.update(await request.json(), key=request.headers["x-goog-api-key"])
+        return web.json_response({"steps": [{"type": "model_output",
+                                             "content": [{"type": "audio", "data": wav}]}]})
+
+    runner, url = await serve(handler)
+    provider = GeminiTTS("k", "gemini-3.8-flash-tts", 10)
+    provider.url = url
+    manager = TTSManager(settings, {"gemini": provider}, retry_delay=0)
+    result = await manager.synthesize("आज मैं बहुत खुश हूँ!", Preferences(gender="male"), "gemini", tmp_path)
+    await runner.cleanup()
+    assert result.files[0].stat().st_size > 0 and seen["key"] == "k"
+    assert seen["generation_config"]["speech_config"] == [{"voice": "Charon"}]
+    assert "emotion" in seen["input"][0]["content"][0]["annotations"][0]["style"]
+
+
+async def test_rejected_key_gives_clear_message(tmp_path, settings):
+    async def handler(_):
+        return web.Response(status=401, text="invalid api key")
+
+    runner, url = await serve(handler)
+    provider = GeminiTTS("wrong", "m", 10)
+    provider.url = url
+    with pytest.raises(BotError) as error:
+        await TTSManager(settings, {"gemini": provider}, retry_delay=0).synthesize(
+            "Hello.", Preferences(), "gemini", tmp_path)
+    await runner.cleanup()
+    assert error.value.code == "bad_key"
+
+
+def test_provider_setup_mistakes_are_tolerated(tmp_path):
+    settings = make_settings(tmp_path, STT_PROVIDER="", STT_API_KEY='"gsk_quoted"')
+    assert settings.stt_provider == "openai" and settings.stt_api_key == "gsk_quoted"
+    fake = FakeSTT()
+    assert STTManager(settings, {"fake": fake}).chain("typo") == [fake]
+    providers = build_tts_providers(make_settings(tmp_path, GEMINI_API_KEY="k"))
+    assert providers["gemini"].available()
+    assert settings.tts_fallbacks == ("edge",)
+
+
+def test_song_lines_are_kept():
+    lines = [Segment(0, 2, "first line"), Segment(2, 4, "second line"), Segment(8, 9, "third line"),
+             Segment(9, 10, "fourth line")]
+    assert to_paragraphs(lines) == "first line\nsecond line\n\nthird line\nfourth line"

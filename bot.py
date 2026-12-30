@@ -117,6 +117,12 @@ async def run(settings: Settings) -> None:
     storage = JobStorage(settings.jobs_dir)
     bot = build_bot(settings)
     tts, stt = TTSManager(settings), STTManager(settings)
+    for kind, chain in (("Text-to-voice", tts.chain(settings.tts_provider)),
+                        ("Audio-to-text", stt.chain(settings.stt_provider))):
+        if chain:
+            log.info("%s providers: %s", kind, ", ".join(p.name for p in chain))
+        else:
+            log.error("%s has NO usable provider. Check the API key variables.", kind)
     processor = Processor(bot, settings, repo, storage, tts, stt)
     queue = JobQueue(repo, storage, processor, processor.notify_error, settings.workers,
                      settings.max_queue_size, settings.max_active_jobs_per_user, settings.job_timeout)
@@ -165,6 +171,7 @@ def main() -> None:
         settings = load_settings()
         setup_logging(settings.log_level, (settings.bot_token, settings.google_tts_api_key,
                                            settings.openai_tts_api_key, settings.stt_api_key,
+                                           settings.gemini_api_key,
                                            settings.database_url, settings.github_backup_token))
         asyncio.run(run(settings))
     except ConfigError as exc:

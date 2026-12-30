@@ -21,10 +21,13 @@ A Telegram bot for **Text → Voice** and **Audio → Text** in Hindi, English a
 | `ADMIN_IDS` | your numeric ID, e.g. from @userinfobot | Yes |
 | `STT_API_KEY` | console.groq.com (or OpenAI) | For API transcription; not needed with local faster-whisper |
 | `GOOGLE_TTS_API_KEY` | Google Cloud, enable Text-to-Speech API | Only for `TTS_PROVIDER=google` |
+| `GEMINI_API_KEY` | aistudio.google.com → Get API key | For emotional voice (`TTS_PROVIDER=gemini`) |
 | `OPENAI_TTS_API_KEY` | platform.openai.com | Only for `TTS_PROVIDER=openai` |
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | my.telegram.org | Only for files over 20 MB |
 
-The default voice engine (`edge`) needs no key.
+The default voice engine (`edge`) needs no key, but has no emotions. `gemini` reads with emotion that follows the text; its free quota is small, so the bot falls back to `edge` when it runs out, and Google may use free-tier content to improve its products.
+
+Songs can be transcribed, but sung words over music are recognised less accurately than speech; check the result.
 
 > ⚠️ **This repository is public.** Put secrets only in `.env` (git-ignored) or your host's environment settings. If a token is ever committed, revoke it in @BotFather.
 
@@ -134,9 +137,9 @@ See [`.env.example`](.env.example) for every variable.
 | `BOT_NAME`, `BOT_USERNAME` | project name, empty | Display name; username is only checked against the token |
 | `BOT_MODE` | `private` | Initial mode |
 | `DATA_DIR`, `DATABASE_URL` | `data`, SQLite inside it | Storage |
-| `TTS_PROVIDER`, `TTS_FALLBACK_PROVIDERS` | `edge`, none | `edge`, `google`, `openai` |
-| `STT_PROVIDER`, `STT_FALLBACK_PROVIDERS` | `faster_whisper` (`openai` in `.env.example`) | `faster_whisper`, `openai` |
-| `STT_API_BASE_URL`, `STT_API_MODEL` | Groq, `whisper-large-v3-turbo` | For OpenAI use `https://api.openai.com/v1` and `whisper-1` |
+| `TTS_PROVIDER`, `TTS_FALLBACK_PROVIDERS` | `edge`, `edge` | `edge`, `gemini`, `google`, `openai` |
+| `STT_PROVIDER`, `STT_FALLBACK_PROVIDERS` | `openai` if `STT_API_KEY` is set, else `faster_whisper` | `faster_whisper`, `openai` |
+| `STT_API_BASE_URL`, `STT_API_MODEL` | Groq, `whisper-large-v3` | For OpenAI use `https://api.openai.com/v1` and `whisper-1` |
 | `MAX_TTS_CHARS`, `MAX_AUDIO_MINUTES` | 200000, 240 | Input limits |
 | `MAX_DOWNLOAD_MB`, `MAX_UPLOAD_MB` | 20, 47 | Up to 2000 with a local Bot API server |
 | `WORKERS`, `MAX_QUEUE_SIZE`, `MAX_ACTIVE_JOBS_PER_USER` | 2, 100, 2 | Queue |

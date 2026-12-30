@@ -20,8 +20,8 @@ MESSAGES: dict[str, tuple[str, str]] = {
                         "अनुरोध का समय समाप्त हो गया। दोबारा कोशिश करें।"),
     "quota": ("The speech provider's quota or rate limit is used up. Try later or ask the admin to switch provider.",
               "प्रोवाइडर का कोटा खत्म हो गया है। बाद में कोशिश करें या एडमिन से प्रोवाइडर बदलने को कहें।"),
-    "provider_unavailable": ("No speech provider is configured or available. Please contact the admin.",
-                             "कोई स्पीच प्रोवाइडर उपलब्ध नहीं है। कृपया एडमिन से संपर्क करें।"),
+    "provider_unavailable": ("No speech provider is configured. Admin: add STT_API_KEY in your hosting settings.",
+                             "कोई स्पीच प्रोवाइडर सेट नहीं है। एडमिन होस्टिंग में STT_API_KEY जोड़ें।"),
     "ffmpeg": ("Audio processing (FFmpeg) failed.", "ऑडियो प्रोसेसिंग (FFmpeg) विफल हुई।"),
     "download": ("Could not download the file from Telegram.", "Telegram से फ़ाइल डाउनलोड नहीं हो सकी।"),
     "interrupted": ("Processing was interrupted too many times. Please send it again.",
@@ -34,6 +34,8 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "too_many_jobs": ("You already have jobs running. Wait for them to finish.",
                       "आपके काम पहले से चल रहे हैं। उनके पूरा होने तक रुकें।"),
     "rate_limited": ("Too many requests. Please slow down.", "बहुत ज़्यादा अनुरोध। थोड़ा रुकें।"),
+    "bad_key": ("The speech service rejected the API key. Admin: check STT_API_KEY / GEMINI_API_KEY.",
+                "API key गलत है या स्वीकार नहीं हुई। एडमिन STT_API_KEY / GEMINI_API_KEY जाँचें।"),
     "unknown": ("Something went wrong.", "कुछ गड़बड़ हो गई।"),
 }
 

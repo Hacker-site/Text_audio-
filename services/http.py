@@ -14,7 +14,7 @@ async def raise_for_status(response: aiohttp.ClientResponse) -> None:
     body = (await response.text())[:300]
     detail = f"HTTP {response.status}: {body}"
     if response.status in (401, 403):
-        raise PermanentProviderError("provider_unavailable", detail)
+        raise PermanentProviderError("bad_key", detail)
     if response.status == 402 or (response.status == 429 and "quota" in body.lower()):
         raise PermanentProviderError("quota", detail)
     if response.status == 429:

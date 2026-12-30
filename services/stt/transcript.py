@@ -38,6 +38,13 @@ def merge_chunks(chunks: list[AudioChunk], results: list[ChunkResult]) -> list[S
 
 
 def to_paragraphs(segments: list[Segment], gap: float = 2.0, max_sentences: int = 5) -> str:
+    punctuated = sum(bool(re.search(r"[.!?।॥]", s.text)) for s in segments)
+    if len(segments) > 3 and punctuated < len(segments) * 0.3:
+        # Songs and poems have no sentences: keep one line per phrase, blank line at pauses.
+        lines = [segments[0].text]
+        for before, seg in zip(segments, segments[1:]):
+            lines.append(("\n\n" if seg.start - before.end >= gap else "\n") + seg.text)
+        return "".join(lines)
     paragraphs, current, sentences, previous_end = [], [], 0, None
     for seg in segments:
         if current and (seg.start - previous_end >= gap or sentences >= max_sentences or len(" ".join(current)) > 900):
