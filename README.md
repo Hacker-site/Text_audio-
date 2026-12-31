@@ -25,7 +25,7 @@ A Telegram bot for **Text → Voice** and **Audio → Text** in Hindi, English a
 | `OPENAI_TTS_API_KEY` | platform.openai.com | Only for `TTS_PROVIDER=openai` |
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | my.telegram.org | Only for files over 20 MB |
 
-The default voice engine (`edge`) needs no key, but has no emotions. `gemini` reads with emotion that follows the text; its free quota is small, so the bot falls back to `edge` when it runs out, and Google may use free-tier content to improve its products.
+The default voice engine (`edge`) needs no key, but has no emotions. `gemini` reads with emotion that follows the text; its free quota is very small (10 requests a day per model has been observed), so the bot falls back to `edge` when it runs out, and Google may use free-tier content to improve its products.
 
 Songs can be transcribed, but sung words over music are recognised less accurately than speech; check the result.
 

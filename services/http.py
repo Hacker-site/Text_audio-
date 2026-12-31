@@ -2,10 +2,28 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 import aiohttp
 
 from utils.errors import PermanentProviderError, ProviderError
+from utils.retry import MAX_WAIT
+
+
+_WAIT_TEXT = re.compile(r"(?:retry|try again) in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?", re.I)
+
+
+def retry_delay_of(header: str | None, body: str) -> float:
+    """Seconds the service asks us to wait, from the header or the error text."""
+    try:
+        seconds = float(header or 0)
+    except ValueError:
+        seconds = 0.0
+    match = _WAIT_TEXT.search(body)
+    if match:
+        hours, minutes, rest = (float(x or 0) for x in match.groups())
+        seconds = max(seconds, hours * 3600 + minutes * 60 + rest)
+    return seconds
 
 
 async def raise_for_status(response: aiohttp.ClientResponse) -> None:
@@ -18,11 +36,11 @@ async def raise_for_status(response: aiohttp.ClientResponse) -> None:
     if response.status == 402 or (response.status == 429 and "quota" in body.lower()):
         raise PermanentProviderError("quota", detail)
     if response.status == 429:
-        error = ProviderError("quota", detail)
-        try:
-            error.retry_after = float(response.headers.get("Retry-After", 0))
-        except ValueError:
-            pass
+        wait = retry_delay_of(response.headers.get("Retry-After"), body)
+        # Waiting hours for a daily quota would hang the job: give up on this provider now.
+        error_type = PermanentProviderError if wait > MAX_WAIT else ProviderError
+        error = error_type("quota", detail)
+        error.retry_after = wait
         raise error
     if response.status >= 500 or response.status == 408:
         raise ProviderError("api_failure", detail)

@@ -97,9 +97,13 @@ class Processor:
             await self._send(job, path, f"{payload['name']}{suffix}.{prefs.audio_format}", kind)
             payload["sent"] = number
             await self.repo.update_payload(job["id"], payload)
+        note = ""
+        if result.provider != payload["provider"]:
+            note = (f"\n⚠️ {payload['provider']} limit/error: backup voice used."
+                    f"\n{payload['provider']} की सीमा खत्म या त्रुटि, इसलिए दूसरी आवाज़ इस्तेमाल हुई।")
         await progress.finish(
             f"✅ Processing completed!\nVoice: {result.voice} ({result.provider})\n"
-            f"Characters: {len(text):,} · Chunks: {result.chunks} · Files: {total}")
+            f"Characters: {len(text):,} · Chunks: {result.chunks} · Files: {total}{note}")
 
     async def _stt(self, job: dict, progress: Progress) -> None:
         payload, work = job["payload"], self.storage.path(job["id"])

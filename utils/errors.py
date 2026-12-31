@@ -49,6 +49,7 @@ class BotError(Exception):
     """An error with a safe, translatable explanation."""
 
     code = "unknown"
+    retry_after: float = 0.0   # seconds a service asked us to wait
 
     def __init__(self, code: str | None = None, detail: str = "", **params):
         self.code = code or self.code
@@ -63,7 +64,6 @@ class BotError(Exception):
 class ProviderError(BotError):
     """Temporary provider failure: worth retrying."""
     code = "api_failure"
-    retry_after: float = 0.0   # seconds the service asked us to wait
 
 
 class PermanentProviderError(BotError):

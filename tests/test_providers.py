@@ -1,10 +1,12 @@
+import asyncio
 import base64
 
 import pytest
 from aiohttp import web
-from conftest import FakeSTT, make_settings, tone
+from conftest import FakeSTT, FakeTTS, make_settings, tone
 
 from database.repo import Preferences
+from services.http import retry_delay_of
 from services.stt.manager import STTManager
 from services.stt.transcript import Segment, to_paragraphs
 from services.tts.gemini import GeminiTTS
@@ -78,3 +80,35 @@ def test_gemini_offers_male_and_female_voices_for_every_language():
     assert provider.pick_voice("hi", "female").id == "Sulafat"
     assert provider.pick_voice("hi", "male").id == "Achird"
     assert all(len(f"voice:{v.id}".encode()) <= 64 for v in voices)
+
+
+DAILY = ('{"error":{"message":"Rate limit exceeded (limit: 10 requests per day on Free Tier). '
+         'Please retry in 6h34m45s or upgrade.","code":"too_many_requests"}}')
+
+
+def test_retry_delay_is_read_from_the_message():
+    assert retry_delay_of(None, DAILY) == 6 * 3600 + 34 * 60 + 45
+    assert retry_delay_of("7", "nothing") == 7
+    assert retry_delay_of(None, "try again in 500ms") == 0
+
+
+async def test_daily_quota_falls_back_at_once_and_is_remembered(tmp_path, settings):
+    asked = []
+
+    async def handler(request):
+        asked.append((await request.json())["model"])
+        return web.Response(status=429, text=DAILY)
+
+    runner, url = await serve(handler)
+    gemini = GeminiTTS("k", "one,two", 10)
+    gemini.url = url
+    backup = FakeTTS()
+    backup.name = "edge"
+    manager = TTSManager(settings, {"gemini": gemini, "edge": backup}, retry_delay=60)
+    for number in (1, 2):
+        work = tmp_path / str(number)
+        work.mkdir()
+        result = await asyncio.wait_for(manager.synthesize("Hello.", Preferences(), "gemini", work), 20)
+        assert result.provider == "edge"
+    await runner.cleanup()
+    assert asked == ["one", "two"]        # each model once, then not asked again

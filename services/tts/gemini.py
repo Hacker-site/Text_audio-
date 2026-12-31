@@ -6,11 +6,15 @@ Google may use free-tier content to improve its products.
 from __future__ import annotations
 
 import base64
+import logging
+import time
 from pathlib import Path
 
 from services import http
 from services.tts.base import TTSProvider, Voice, VoiceOptions
-from utils.errors import ProviderError
+from utils.errors import PermanentProviderError, ProviderError
+
+log = logging.getLogger(__name__)
 
 # (voice, gender, label). The first of each gender is the default.
 _VOICES = [
@@ -61,26 +65,44 @@ class GeminiTTS(TTSProvider):
     url = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
     def __init__(self, api_key: str, model: str, timeout: float):
-        self.api_key, self.model, self.timeout = api_key, model, timeout
+        self.api_key, self.timeout = api_key, timeout
+        # Each model has its own quota, so several can be listed (comma-separated).
+        self.models = [m.strip() for m in model.split(",") if m.strip()]
+        self._blocked: dict[str, float] = {}   # model -> time its quota returns
+
+    def _usable(self) -> list[str]:
+        return [m for m in self.models if time.monotonic() >= self._blocked.get(m, 0)]
 
     def available(self) -> bool:
-        return bool(self.api_key)
+        return bool(self.api_key and self._usable())
 
     def voices(self, lang: str) -> list[Voice]:
         return [Voice(v, lang, g, label) for v, g, label in _VOICES]
 
     async def synthesize(self, text: str, options: VoiceOptions, target: Path) -> None:
         body = {
-            "model": self.model,
             "input": [{"type": "user_input", "content": [{
                 "type": "text", "text": text,
                 "annotations": [{"type": "speech_metadata", "style": STYLE + _pace(options.speed)}]}]}],
             "response_format": {"type": "audio"},
             "generation_config": {"speech_config": [{"voice": options.voice.id}]},
         }
-        data = await http.post(self.url, self.timeout, as_json=True, json=body,
-                               headers={"x-goog-api-key": self.api_key})
+        data = await self._request(body)
         audio = _extract_audio(data)
         if not audio:
             raise ProviderError("api_failure", "gemini returned no audio")
         target.write_bytes(base64.b64decode(audio))
+
+    async def _request(self, body: dict) -> dict:
+        error = PermanentProviderError("quota", "gemini daily quota is used up")
+        for model in self._usable():
+            try:
+                return await http.post(self.url, self.timeout, as_json=True, json={**body, "model": model},
+                                       headers={"x-goog-api-key": self.api_key})
+            except PermanentProviderError as exc:
+                if exc.code != "quota":
+                    raise
+                log.warning("%s quota used up, not asking again for a while", model)
+                self._blocked[model] = time.monotonic() + max(exc.retry_after, 3600)
+                error = exc
+        raise error

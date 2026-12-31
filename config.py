@@ -77,7 +77,7 @@ class Settings:
     openai_tts_base_url: str = "https://api.openai.com/v1"
     openai_tts_model: str = "tts-1"
     gemini_api_key: str = field(default="", repr=False)
-    gemini_tts_model: str = "gemini-3.8-flash-tts"
+    gemini_tts_model: str = "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts"
 
     stt_provider: str = "faster_whisper"
     stt_fallbacks: tuple[str, ...] = ()
@@ -170,7 +170,7 @@ def load_settings(env: dict | None = None) -> Settings:
         tts_provider=_str(env, "TTS_PROVIDER", "edge"),
         tts_fallbacks=_list(env, "TTS_FALLBACK_PROVIDERS", "edge"),
         gemini_api_key=_str(env, "GEMINI_API_KEY"),
-        gemini_tts_model=_str(env, "GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),
+        gemini_tts_model=_str(env, "GEMINI_TTS_MODEL", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts"),
         tts_chunk_chars=s_int("TTS_CHUNK_CHARS", 2500, 100),
         max_tts_chars=s_int("MAX_TTS_CHARS", 200_000),
         tts_concurrency=s_int("TTS_CONCURRENCY", 3),

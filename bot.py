@@ -60,6 +60,8 @@ def build_dispatcher(app: App) -> Dispatcher:
 
     @errors.errors()
     async def on_error(event: ErrorEvent):
+        if "query is too old" in str(event.exception):   # button pressed while the bot was asleep
+            return True
         log.error("unhandled update error", exc_info=event.exception)
         source = event.update.message or (event.update.callback_query and event.update.callback_query.message)
         if source:
