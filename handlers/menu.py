@@ -6,11 +6,12 @@ from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import CallbackQuery, Message
 
 from handlers.context import App
 from keyboards import menus
+from services.tts.styles import MAX_STYLE_CHARS, PRESETS
 from utils.security import RateLimiter
 
 router = Router(name="menu")
@@ -90,6 +91,38 @@ async def ask_access(query: CallbackQuery, app: App, bot: Bot):
     await query.answer("Sent to the admin. एडमिन को भेज दिया गया।", show_alert=True)
 
 
+def style_text(current: str) -> str:
+    own = "" if current in PRESETS else f"\nअभी: <i>{escape(current)}</i>"
+    return ("🎭 <b>बोलने का अंदाज़</b>\nनीचे चुनें, या अपने शब्दों में लिखें:\n"
+            "<code>/style मीठी और धीमी, जैसे दोस्त से बात</code>\n"
+            f"यह सिर्फ़ Gemini आवाज़ पर चलता है।{own}")
+
+
+@router.message(Command("style"))
+async def set_own_style(message: Message, command: CommandObject, app: App):
+    prefs = await app.repo.get_prefs(message.from_user.id)
+    text = " ".join((command.args or "").split())
+    if len(text) > MAX_STYLE_CHARS:
+        return await message.answer(f"कृपया {MAX_STYLE_CHARS} अक्षर के अंदर लिखें।")
+    if text:
+        prefs.style = text
+        await app.repo.save_prefs(message.from_user.id, prefs)
+        return await message.answer("✅ अंदाज़ सेव हो गया। अब टेक्स्ट भेजें।")
+    await message.answer(style_text(prefs.style), reply_markup=menus.style_menu(prefs.style), parse_mode="HTML")
+
+
+@router.callback_query(F.data.startswith("style:"))
+async def set_style(query: CallbackQuery, app: App):
+    key = query.data.removeprefix("style:")
+    if key not in PRESETS:
+        return await query.answer()
+    prefs = await app.repo.get_prefs(query.from_user.id)
+    prefs.style = key
+    await app.repo.save_prefs(query.from_user.id, prefs)
+    await _edit(query, style_text(key), menus.style_menu(key))
+    await query.answer("Saved ✅")
+
+
 async def _voice_screen(query: CallbackQuery, app: App) -> None:
     prefs = await app.repo.get_prefs(query.from_user.id)
     providers = app.tts.chain(await app.tts_provider())
@@ -121,6 +154,8 @@ async def menu(query: CallbackQuery, app: App):
             await query.answer("First choose a voice language under 🌐. पहले भाषा चुनें।", show_alert=True)
             return
         await _edit(query, "🗣️ Choose a voice", menus.voices_menu(providers[0].voices(lang), prefs.voice))
+    elif page == "style":
+        await _edit(query, style_text(prefs.style), menus.style_menu(prefs.style))
     elif page == "files":
         files = await app.repo.list_files(user_id)
         text = "📂 <b>My Files</b>\nTap to receive again." if files else "📂 No files yet. अभी कोई फ़ाइल नहीं।"

@@ -19,6 +19,7 @@ class VoiceOptions:
     voice: Voice
     speed: int = 0
     pitch: int = 0
+    style: str = ""   # preset key or free description; only some providers use it
 
 
 class TTSProvider(ABC):

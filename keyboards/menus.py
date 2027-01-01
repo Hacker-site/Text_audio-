@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from services.tts.styles import PRESETS
+
 LANGUAGES = {
     "auto": "🔎 Auto", "hi": "हिन्दी Hindi", "en": "English", "bn": "বাংলা", "ta": "தமிழ்", "te": "తెలుగు",
     "mr": "मराठी", "gu": "ગુજરાતી", "kn": "ಕನ್ನಡ", "ml": "മലയാളം", "pa": "ਪੰਜਾਬੀ", "ur": "اردو",
@@ -59,7 +61,7 @@ def voice_menu(prefs, supports_pitch: bool) -> InlineKeyboardMarkup:
     rows = [
         [_button(mark(prefs.gender == g) + label, f"set:gender:{g}")
          for g, label in (("female", "👩 Female"), ("male", "👨 Male"))],
-        [_button("🗣️ Choose voice", "menu:voices")],
+        [_button("🗣️ Choose voice", "menu:voices"), _button("🎭 अंदाज़ / Style", "menu:style")],
         [_button("➖ Slower", "set:speed:-10"), _button(f"Speed {prefs.speed:+d}%", "noop"),
          _button("➕ Faster", "set:speed:10")],
     ]
@@ -71,6 +73,12 @@ def voice_menu(prefs, supports_pitch: bool) -> InlineKeyboardMarkup:
     rows.append([_button(f"SRT subtitles: {'ON' if prefs.srt else 'OFF'}", "set:srt:toggle")])
     rows.append([BACK])
     return _markup(*rows)
+
+
+def style_menu(current: str) -> InlineKeyboardMarkup:
+    buttons = [_button(("✅ " if key == current else "") + label, f"style:{key}")
+               for key, (label, _) in PRESETS.items()]
+    return _markup(*[buttons[i:i + 2] for i in range(0, len(buttons), 2)], [BACK])
 
 
 def voices_menu(voices, current: str) -> InlineKeyboardMarkup:

@@ -155,7 +155,7 @@ async def test_every_button_works_without_errors(harness):
     session_send = send
     await session_send(ADMIN, "/start")
     buttons = ["menu:main", "menu:stt", "menu:tts", "menu:lang", "menu:voice", "menu:voices", "menu:files",
-               "menu:help", "lyrics:toggle",
+               "menu:help", "lyrics:toggle", "menu:style", "style:sad",
                "langmenu:tts", "langmenu:stt", "lang:tts:hi", "lang:stt:en", "menu:voices",
                "voice:m", "voice:", "set:gender:male", "set:speed:10", "set:speed:-10", "set:pitch:2",
                "set:audio_format:wav", "set:srt:toggle", "noop", "file:none", "files:clear", "cancel:none",

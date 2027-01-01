@@ -70,7 +70,7 @@ class TTSManager:
                 continue
             try:
                 # A fallback provider restarts the whole job so one recording never mixes voices.
-                return await self._run(provider, VoiceOptions(voice, prefs.speed, prefs.pitch),
+                return await self._run(provider, VoiceOptions(voice, prefs.speed, prefs.pitch, prefs.style),
                                        text, prefs.audio_format, work, progress)
             except (ProviderError, PermanentProviderError) as exc:
                 log.error("TTS provider %s failed: %s", provider.name, exc)
@@ -83,7 +83,8 @@ class TTSManager:
             raise BotError("empty_text")
         # Finished chunks are reused after a restart; the key covers text and voice settings.
         key = hashlib.sha256(json.dumps(
-            [provider.name, options.voice.id, options.speed, options.pitch, chunks]).encode()).hexdigest()[:16]
+            [provider.name, options.voice.id, options.speed, options.pitch, options.style,
+             chunks]).encode()).hexdigest()[:16]
         parts_dir = work / f"tts_{key}"
         parts_dir.mkdir(exist_ok=True)
         segments = [parts_dir / f"{i:06d}.flac" for i in range(len(chunks))]

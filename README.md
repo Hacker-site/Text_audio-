@@ -109,6 +109,10 @@ For a paid plan, change `render.yaml` to `type: worker`, `plan: starter` and add
 
 `.github/workflows/keepalive.yml` requests `/health` about every 5 minutes. Set the repository variable `HEALTH_URL` if your address differs. Optionally add the secret `RENDER_DEPLOY_HOOK` (Render → Settings → Deploy Hook) to redeploy when the bot stays down. GitHub can delay or skip scheduled runs and disables them after 60 days without repository activity.
 
+## Speaking style
+
+**🔊 Voice Settings → 🎭 Style** offers presets; `/style <description>` sets your own (up to 200 characters). It applies to Gemini voices only and is not voice cloning.
+
 ## Song mode
 
 Turn on **🎵 Song mode** in the main menu: the TXT holds only the words, one line per phrase, with a blank line at musical breaks, and no SRT.

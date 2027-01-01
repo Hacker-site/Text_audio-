@@ -12,6 +12,7 @@ from pathlib import Path
 
 from services import http
 from services.tts.base import TTSProvider, Voice, VoiceOptions
+from services.tts.styles import instruction
 from utils.errors import PermanentProviderError, ProviderError
 
 log = logging.getLogger(__name__)
@@ -30,10 +31,9 @@ _VOICES = [
     ("Charon", "male", "Charon - समाचार जैसी"),
 ]
 
-STYLE = ("Speak in a sweet, soft, warm and affectionate voice, like a real, kind person talking to someone "
-         "they care about, never like a machine or a news reader. Understand the meaning of the text and "
-         "let the matching emotion come through naturally: joy, sadness, anger, fear, surprise, love or "
-         "calm. Use natural pauses and breathing. Do not overact.")
+STYLE = ("Speak like a real person, never like a machine. Understand the meaning of the text and let the "
+         "matching emotion come through naturally: joy, sadness, anger, fear, surprise, love or calm. "
+         "Use natural pauses and breathing. Do not overact. ")
 
 
 def _pace(speed: int) -> str:
@@ -83,7 +83,8 @@ class GeminiTTS(TTSProvider):
         body = {
             "input": [{"type": "user_input", "content": [{
                 "type": "text", "text": text,
-                "annotations": [{"type": "speech_metadata", "style": STYLE + _pace(options.speed)}]}]}],
+                "annotations": [{"type": "speech_metadata",
+                                 "style": STYLE + instruction(options.style) + _pace(options.speed)}]}]}],
             "response_format": {"type": "audio"},
             "generation_config": {"speech_config": [{"voice": options.voice.id}]},
         }

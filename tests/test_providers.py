@@ -10,6 +10,7 @@ from services.http import retry_delay_of
 from services.stt.manager import STTManager
 from services.stt.transcript import Segment, to_paragraphs
 from services.tts.gemini import GeminiTTS
+from services.tts.styles import PRESETS, instruction
 from services.tts.manager import TTSManager, build_tts_providers
 from utils.errors import BotError
 
@@ -112,3 +113,11 @@ async def test_daily_quota_falls_back_at_once_and_is_remembered(tmp_path, settin
         assert result.provider == "edge"
     await runner.cleanup()
     assert asked == ["one", "two"]        # each model once, then not asked again
+
+
+def test_speaking_styles():
+    assert instruction("romantic") == PRESETS["romantic"][1]
+    assert "धीमी और प्यारी" in instruction("धीमी   और प्यारी")
+    assert instruction("") == PRESETS["sweet"][1]
+    assert len(instruction("x" * 1000)) < 300
+    assert all(len(f"style:{key}".encode()) <= 64 for key in PRESETS)
