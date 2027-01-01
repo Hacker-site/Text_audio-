@@ -1,6 +1,7 @@
 """Configuration loaded only from environment variables (or a local .env file)."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -144,6 +145,12 @@ def load_settings(env: dict | None = None) -> Settings:
     cap_down, cap_up = (2000, 2000) if api_url and api_local else (20, 47)
     api_id = _int(env, "TELEGRAM_API_ID", 0)
     api_hash = _str(env, "TELEGRAM_API_HASH")
+    if api_id > 2**31 - 1:   # a wrong value must not break the bot, only large downloads
+        logging.getLogger(__name__).warning(
+            "TELEGRAM_API_ID is wrong (too big). Copy 'App api_id' from my.telegram.org. "
+            "Files over 20 MB are disabled until then.")
+        print("WARNING: TELEGRAM_API_ID is wrong (too big): files over 20 MB are disabled", flush=True)
+        api_id = 0
     default_down = cap_down
     if api_id and api_hash and not api_url:   # files over 20 MB are fetched with MTProto
         cap_down, default_down = 2000, 500

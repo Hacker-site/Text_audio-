@@ -73,3 +73,8 @@ async def test_big_song_in_song_mode_sends_only_txt(tmp_path, repo):
     await processor({"id": "ab" * 8, "user_id": 1, "chat_id": 1, "kind": "stt", "payload": payload})
     assert [item for kind, item in bot.sent if kind == "document"] == ["song.txt"]
     assert ("message", "Part 0.") in bot.sent
+
+
+def test_impossible_api_id_only_disables_large_files(tmp_path):
+    settings = make_settings(tmp_path, TELEGRAM_API_ID=999999999999, TELEGRAM_API_HASH="h")
+    assert settings.telegram_api_id == 0 and settings.max_download_mb == 20
