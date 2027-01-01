@@ -61,12 +61,16 @@ def to_paragraphs(segments: list[Segment], gap: float = 2.0, max_sentences: int 
 _SOUND_TAGS = re.compile(r"[\[(][^\])]*(?:music|applause|instrumental|संगीत)[^\])]*[\])]|[♪♫🎵🎶]+", re.I)
 
 
+# Typical Whisper inventions during instrumental parts.
+_VIDEO_PHRASES = re.compile(r"thanks? (you )?for watching|subscribe to|subtitles? by|amara\.org", re.I)
+
+
 def to_lyrics(segments: list[Segment], stanza_gap: float = 2.5) -> str:
     """Only the sung words: one line per phrase, a blank line at musical breaks."""
     text, previous_end = "", None
     for seg in segments:
         lines = [x.strip(" -") for x in re.split(r"(?<=[.!?।॥])\s+", _SOUND_TAGS.sub("", seg.text))]
-        lines = [x for x in lines if any(c.isalnum() for c in x)]
+        lines = [x for x in lines if any(c.isalnum() for c in x) and not _VIDEO_PHRASES.search(x)]
         if not lines:
             continue
         if text:

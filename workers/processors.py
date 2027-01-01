@@ -121,7 +121,8 @@ class Processor:
             await progress("⏳ Downloading file")
             await self._download(job, source)
         prefs = Preferences(**payload["prefs"])
-        result = await self.stt.transcribe(source, prefs.stt_lang, payload["provider"], work, progress)
+        result = await self.stt.transcribe(source, prefs.stt_lang, payload["provider"], work, progress,
+                                           song=prefs.lyrics)
 
         name = payload["name"]
         text = result.lyrics if prefs.lyrics else result.text

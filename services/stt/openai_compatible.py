@@ -10,6 +10,13 @@ from services.stt.base import STTProvider
 from services.stt.transcript import ChunkResult, Segment
 
 
+def _is_noise(segment: dict) -> bool:
+    """Text Whisper invented over music or silence, judged by its own scores."""
+    unsure = segment.get("no_speech_prob", 0) > 0.8 and segment.get("avg_logprob", 0) < -1.0
+    looping = segment.get("compression_ratio", 0) > 3.0 and segment.get("avg_logprob", 0) < -1.0
+    return unsure or looping
+
+
 class OpenAICompatibleSTT(STTProvider):
     name = "openai"
 
@@ -34,7 +41,8 @@ class OpenAICompatibleSTT(STTProvider):
                                    data=form, headers={"Authorization": f"Bearer {self.api_key}"})
         detected = data.get("language") or language or ""
         if data.get("segments"):
-            segments = [Segment(float(s["start"]), float(s["end"]), s["text"].strip()) for s in data["segments"]]
+            segments = [Segment(float(s["start"]), float(s["end"]), s["text"].strip())
+                        for s in data["segments"] if not _is_noise(s)]
             return ChunkResult(segments, detected, True)
         text = (data.get("text") or "").strip()
         return ChunkResult([Segment(0.0, duration, text)] if text else [], detected, False)

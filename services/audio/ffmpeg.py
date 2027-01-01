@@ -59,12 +59,17 @@ async def probe_duration(path: Path, timeout: int = 120) -> float:
     return duration
 
 
-async def normalize_for_stt(source: Path, target: Path, timeout: int) -> float:
+# Cut rumble and bass drum, and lift quiet singing.
+SONG_FILTER = "highpass=f=100,dynaudnorm=f=250:g=15"
+
+
+async def normalize_for_stt(source: Path, target: Path, timeout: int, audio_filter: str = "") -> float:
     """Convert anything to 16 kHz mono FLAC and return the exact duration."""
     await probe_duration(source)
     try:
         await _ffmpeg([*_SAFE_INPUT, "-i", str(source), "-map", "0:a:0", "-vn", "-ac", "1",
-                       "-ar", "16000", "-c:a", "flac", str(target)], timeout)
+                       "-ar", "16000", *(["-af", audio_filter] if audio_filter else []),
+                       "-c:a", "flac", str(target)], timeout)
     except AudioError as exc:
         raise AudioError("invalid_audio" if exc.code == "ffmpeg" else exc.code, str(exc)) from exc
     duration = await probe_duration(target)

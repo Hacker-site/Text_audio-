@@ -8,7 +8,8 @@ from database.repo import Preferences
 from services.storage.large_files import LargeFileDownloader
 from services.storage.tempfiles import JobStorage
 from services.stt.manager import STTManager
-from services.stt.transcript import Segment, to_lyrics
+from services.stt.openai_compatible import _is_noise
+from services.stt.transcript import ChunkResult, Segment, to_lyrics
 from services.tts.manager import TTSManager
 from utils.errors import BotError
 from workers.processors import Processor
@@ -78,3 +79,24 @@ async def test_big_song_in_song_mode_sends_only_txt(tmp_path, repo):
 def test_impossible_api_id_only_disables_large_files(tmp_path):
     settings = make_settings(tmp_path, TELEGRAM_API_ID=999999999999, TELEGRAM_API_HASH="h")
     assert settings.telegram_api_id == 0 and settings.max_download_mb == 20
+
+
+async def test_song_uses_short_pieces_and_one_language(tmp_path):
+    asked = []
+
+    class Song(FakeSTT):
+        async def transcribe(self, path, language, duration):
+            asked.append((language, duration))
+            return ChunkResult([Segment(5.0, 6.0, f"line {path.stem}")], "Urdu")
+
+    manager = STTManager(make_settings(tmp_path), {"fake": Song()})
+    result = await manager.transcribe(tone(tmp_path / "s.wav", 130), "auto", "fake", tmp_path, song=True)
+    assert len(asked) >= 4 and all(seconds <= 48.1 for _, seconds in asked)
+    assert [language for language, _ in asked] == [None] + ["hi"] * (len(asked) - 1)
+    assert len(result.lyrics.split("line")) - 1 == len(asked)
+
+
+def test_invented_text_is_dropped():
+    assert _is_noise({"no_speech_prob": 0.95, "avg_logprob": -1.4})
+    assert not _is_noise({"no_speech_prob": 0.95, "avg_logprob": -0.3})     # sung but clear
+    assert to_lyrics([Segment(0, 1, "Thanks for watching!"), Segment(1, 2, "तुम ही हो")]) == "तुम ही हो"

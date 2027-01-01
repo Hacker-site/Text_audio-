@@ -18,6 +18,25 @@ from utils.retry import retry
 
 log = logging.getLogger(__name__)
 
+# Long pieces make Whisper skip sung lines, so songs are sent in short overlapping ones.
+SONG_CHUNK_SECONDS = 40
+SONG_OVERLAP_SECONDS = 4.0
+_LANGUAGE_CODES = {
+    "hindi": "hi", "english": "en", "bengali": "bn", "tamil": "ta", "telugu": "te", "marathi": "mr",
+    "gujarati": "gu", "kannada": "kn", "malayalam": "ml", "punjabi": "pa", "urdu": "ur", "spanish": "es",
+    "french": "fr", "german": "de", "portuguese": "pt", "russian": "ru", "arabic": "ar",
+    "japanese": "ja", "chinese": "zh",
+}
+
+
+def song_language(detected: str) -> str | None:
+    """Language code to keep for the rest of a song. Hindustani songs detected as
+    Urdu are written in Devanagari; pick Urdu in the menu to get Urdu script."""
+    code = _LANGUAGE_CODES.get(detected.lower(), detected.lower())
+    if code == "ur":
+        return "hi"
+    return code if code in _LANGUAGE_CODES.values() else None
+
 
 @dataclass
 class TranscriptResult:
@@ -51,7 +70,7 @@ class STTManager:
         return chosen or [p for p in self.providers.values() if p.available()]
 
     async def transcribe(self, source: Path, language: str, preferred: str, work: Path,
-                         progress=None) -> TranscriptResult:
+                         progress=None, song: bool = False) -> TranscriptResult:
         providers = self.chain(preferred)
         if not providers:
             raise PermanentProviderError()
@@ -59,24 +78,29 @@ class STTManager:
         if progress:
             await progress("🔄 Processing audio", None, None)
         full = work / "full.flac"
-        duration = await ffmpeg.normalize_for_stt(source, full, s.ffmpeg_timeout)
+        duration = await ffmpeg.normalize_for_stt(source, full, s.ffmpeg_timeout,
+                                                  ffmpeg.SONG_FILTER if song else "")
         if duration > s.max_audio_minutes * 60:
             raise BotError("audio_too_long", limit=s.max_audio_minutes)
-        silences = await ffmpeg.detect_silences(full, s.ffmpeg_timeout) if duration > s.stt_chunk_seconds else []
+        size = min(SONG_CHUNK_SECONDS, s.stt_chunk_seconds) if song else s.stt_chunk_seconds
+        silences = await ffmpeg.detect_silences(full, s.ffmpeg_timeout) if duration > size else []
 
         error: BotError = PermanentProviderError()
         for provider in providers:
             try:
-                return await self._run(provider, full, duration, silences, language, work, progress)
+                return await self._run(provider, full, duration, silences, language, work, progress,
+                                       size, song)
             except (ProviderError, PermanentProviderError) as exc:
                 log.error("STT provider %s failed: %s", provider.name, exc)
                 error = exc
         raise error
 
-    async def _run(self, provider, full, duration, silences, language, work, progress) -> TranscriptResult:
+    async def _run(self, provider, full, duration, silences, language, work, progress,
+                   size, song) -> TranscriptResult:
         s = self.settings
-        chunks = plan_chunks(duration, silences, s.stt_chunk_seconds, 2.0 if provider.has_timestamps else 0.0)
-        cache = work / f"stt_{provider.name}_{language}_{s.stt_chunk_seconds}"
+        overlap = (SONG_OVERLAP_SECONDS if song else 2.0) if provider.has_timestamps else 0.0
+        chunks = plan_chunks(duration, silences, size, overlap)
+        cache = work / f"stt_{provider.name}_{language}_{size}_{int(song)}"
         cache.mkdir(exist_ok=True)
         results: list[ChunkResult] = []
         forced = None if language == "auto" else language
@@ -100,6 +124,8 @@ class STTManager:
                 temp.replace(saved)
                 piece.unlink(missing_ok=True)
             results.append(result)
+            if song and forced is None and result.segments:
+                forced = song_language(result.language)   # same script for the whole song
 
         segments = merge_chunks(chunks, results)
         if not segments:
