@@ -11,6 +11,7 @@ from services.audio import ffmpeg
 from services.audio.chunking import plan_chunks
 from services.stt.base import STTProvider
 from services.stt.faster_whisper import FasterWhisperSTT
+from services.stt.gemini import GeminiSTT
 from services.stt.openai_compatible import OpenAICompatibleSTT
 from services.stt.transcript import ChunkResult, Segment, merge_chunks, to_lyrics, to_paragraphs, to_srt
 from utils.errors import BotError, PermanentProviderError, ProviderError
@@ -52,6 +53,7 @@ def build_stt_providers(s: Settings) -> dict[str, STTProvider]:
     return {p.name: p for p in (
         FasterWhisperSTT(s.whisper_model, s.whisper_device, s.whisper_compute_type),
         OpenAICompatibleSTT(s.stt_api_key, s.stt_api_base_url, s.stt_api_model, s.request_timeout),
+        GeminiSTT(s.gemini_api_key, s.gemini_stt_model, s.request_timeout),
     )}
 
 
@@ -72,6 +74,9 @@ class STTManager:
     async def transcribe(self, source: Path, language: str, preferred: str, work: Path,
                          progress=None, song: bool = False) -> TranscriptResult:
         providers = self.chain(preferred)
+        gemini = self.providers.get("gemini")
+        if song and gemini and gemini.available():   # best for singing; the others stay as backup
+            providers = [gemini, *[p for p in providers if p is not gemini]]
         if not providers:
             raise PermanentProviderError()
         s = self.settings
@@ -83,7 +88,7 @@ class STTManager:
         if duration > s.max_audio_minutes * 60:
             raise BotError("audio_too_long", limit=s.max_audio_minutes)
         size = min(SONG_CHUNK_SECONDS, s.stt_chunk_seconds) if song else s.stt_chunk_seconds
-        silences = await ffmpeg.detect_silences(full, s.ffmpeg_timeout) if duration > size else []
+        silences = await ffmpeg.detect_silences(full, s.ffmpeg_timeout) if duration > min(size, 60) else []
 
         error: BotError = PermanentProviderError()
         for provider in providers:
@@ -98,6 +103,8 @@ class STTManager:
     async def _run(self, provider, full, duration, silences, language, work, progress,
                    size, song) -> TranscriptResult:
         s = self.settings
+        # A provider with its own size (Gemini) gets about one song per request, saving quota.
+        size = getattr(provider, "chunk_seconds", size)
         overlap = (SONG_OVERLAP_SECONDS if song else 2.0) if provider.has_timestamps else 0.0
         chunks = plan_chunks(duration, silences, size, overlap)
         cache = work / f"stt_{provider.name}_{language}_{size}_{int(song)}"

@@ -142,6 +142,9 @@ class Processor:
                 raise BotError("file_too_large", limit=self.settings.max_upload_mb)
             await self._send(job, path, filename)
         note = "" if result.srt or not want_srt else "\nSRT unavailable: this model returns no timestamps."
+        if prefs.lyrics and result.provider != "gemini":
+            note += ("\n⚠️ Gemini not used (no key, limit or error): song accuracy is lower."
+                     "\nGemini इस्तेमाल नहीं हुआ, इसलिए गाने में गलती ज़्यादा हो सकती है।")
         minutes, seconds = divmod(int(result.duration), 60)
         await progress.finish(
             f"✅ Processing completed!\nLength: {minutes}m {seconds}s · Language: {result.language} · "

@@ -113,6 +113,8 @@ For a paid plan, change `render.yaml` to `type: worker`, `plan: starter` and add
 
 Turn on **🎵 Song mode** in the main menu: the TXT holds only the words, one line per phrase, with a blank line at musical breaks, and no SRT.
 
+With `GEMINI_API_KEY` set, Song mode sends the audio to Gemini (`GEMINI_STT_MODEL`) first and uses Whisper only if Gemini fails or its quota is used up. Google may use free-tier content to improve its products. No engine gets every sung word right.
+
 ## Termux (testing only; not verified)
 
 ```bash

@@ -82,6 +82,7 @@ class Settings:
     gemini_api_key: str = field(default="", repr=False)
     gemini_tts_model: str = "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts"
 
+    gemini_stt_model: str = "gemini-3.8-flash"
     stt_provider: str = "faster_whisper"
     stt_fallbacks: tuple[str, ...] = ()
     whisper_model: str = "small"
@@ -194,6 +195,7 @@ def load_settings(env: dict | None = None) -> Settings:
         openai_tts_api_key=_str(env, "OPENAI_TTS_API_KEY"),
         openai_tts_base_url=_str(env, "OPENAI_TTS_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
         openai_tts_model=_str(env, "OPENAI_TTS_MODEL", "tts-1"),
+        gemini_stt_model=_str(env, "GEMINI_STT_MODEL", "gemini-3.8-flash"),
         stt_provider=_str(env, "STT_PROVIDER", "openai" if _str(env, "STT_API_KEY") else "faster_whisper"),
         stt_fallbacks=_list(env, "STT_FALLBACK_PROVIDERS"),
         whisper_model=_str(env, "WHISPER_MODEL", "small"),
