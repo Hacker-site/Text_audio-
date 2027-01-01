@@ -107,6 +107,8 @@ For a paid plan, change `render.yaml` to `type: worker`, `plan: starter` and add
 
 ## Keep-alive check
 
+On Render the bot requests its own `/health` every 5 minutes (`RENDER_EXTERNAL_URL` is set by Render; elsewhere set `KEEPALIVE_URL` if needed). It prevents idle sleep but cannot revive a stopped service.
+
 `.github/workflows/keepalive.yml` requests `/health` about every 5 minutes. Set the repository variable `HEALTH_URL` if your address differs. Optionally add the secret `RENDER_DEPLOY_HOOK` (Render → Settings → Deploy Hook) to redeploy when the bot stays down. GitHub can delay or skip scheduled runs and disables them after 60 days without repository activity.
 
 ## Speaking style

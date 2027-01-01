@@ -106,6 +106,7 @@ class Settings:
     temp_ttl_hours: int = 24
     log_level: str = "INFO"
     health_port: int = 0
+    keepalive_url: str = ""
 
     @property
     def max_download_bytes(self) -> int:
@@ -218,4 +219,5 @@ def load_settings(env: dict | None = None) -> Settings:
         temp_ttl_hours=s_int("TEMP_TTL_HOURS", 24),
         log_level=_str(env, "LOG_LEVEL", "INFO").upper(),
         health_port=_int(env, "PORT", 0),
+        keepalive_url=_str(env, "KEEPALIVE_URL", _str(env, "RENDER_EXTERNAL_URL")),
     )

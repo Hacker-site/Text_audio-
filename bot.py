@@ -28,6 +28,7 @@ from services.storage.tempfiles import JobStorage
 from services.stt.manager import STTManager
 from services.tts.manager import TTSManager
 from utils.errors import message as error_message
+from utils.keepalive import keep_awake
 from utils.logging import setup_logging
 from utils.security import RateLimiter
 from workers.processors import Processor
@@ -138,7 +139,7 @@ async def run(settings: Settings) -> None:
     dispatcher = build_dispatcher(app)
 
     health = await start_health_server(settings.health_port) if settings.health_port else None
-    cleaner = saver = None
+    cleaner = saver = pinger = None
     try:
         me = await bot.get_me()
         if settings.bot_username and settings.bot_username.lower() != (me.username or "").lower():
@@ -153,11 +154,15 @@ async def run(settings: Settings) -> None:
         cleaner = asyncio.create_task(cleanup_loop(app))
         if backup:
             saver = asyncio.create_task(backup.run(settings.github_backup_interval))
+        if health and settings.keepalive_url:
+            pinger = asyncio.create_task(keep_awake(settings.keepalive_url))
         log.info("@%s started (mode: %s)", me.username, await app.access.mode())
         await dispatcher.start_polling(bot, allowed_updates=["message", "callback_query"])
     finally:
         if cleaner:
             cleaner.cancel()
+        if pinger:
+            pinger.cancel()
         await queue.stop()
         if saver:
             saver.cancel()
