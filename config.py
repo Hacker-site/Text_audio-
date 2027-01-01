@@ -64,6 +64,8 @@ class Settings:
 
     telegram_api_url: str = ""
     telegram_api_local: bool = False
+    telegram_api_id: int = 0
+    telegram_api_hash: str = field(default="", repr=False)
     max_download_mb: int = 20
     max_upload_mb: int = 47
 
@@ -140,6 +142,11 @@ def load_settings(env: dict | None = None) -> Settings:
     api_local = _bool(env, "TELEGRAM_API_LOCAL", False)
     # Telegram's cloud Bot API: 20 MB download, 50 MB upload. A local server allows 2000 MB.
     cap_down, cap_up = (2000, 2000) if api_url and api_local else (20, 47)
+    api_id = _int(env, "TELEGRAM_API_ID", 0)
+    api_hash = _str(env, "TELEGRAM_API_HASH")
+    default_down = cap_down
+    if api_id and api_hash and not api_url:   # files over 20 MB are fetched with MTProto
+        cap_down, default_down = 2000, 500
     data_dir = Path(_str(env, "DATA_DIR", "data")).resolve()
 
     database_url = _str(env, "DATABASE_URL", f"sqlite:///{data_dir / 'bot.db'}")
@@ -165,7 +172,9 @@ def load_settings(env: dict | None = None) -> Settings:
         github_backup_interval=s_int("GITHUB_BACKUP_INTERVAL", 300, 30),
         telegram_api_url=api_url,
         telegram_api_local=api_local,
-        max_download_mb=min(s_int("MAX_DOWNLOAD_MB", cap_down), cap_down),
+        telegram_api_id=api_id,
+        telegram_api_hash=api_hash,
+        max_download_mb=min(s_int("MAX_DOWNLOAD_MB", default_down), cap_down),
         max_upload_mb=min(s_int("MAX_UPLOAD_MB", cap_up), cap_up),
         tts_provider=_str(env, "TTS_PROVIDER", "edge"),
         tts_fallbacks=_list(env, "TTS_FALLBACK_PROVIDERS", "edge"),

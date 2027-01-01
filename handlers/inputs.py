@@ -46,9 +46,10 @@ assembler = TextAssembler()
 def _too_large(app: App, size: int | None) -> str | None:
     if size and size > app.settings.max_download_bytes:
         hint = ""
-        if not app.settings.telegram_api_local:
+        if not app.settings.telegram_api_local and app.settings.max_download_mb <= 20:
             hint = ("\nTelegram limits bot downloads to 20 MB. Split or compress the file."
-                    "\nबॉट 20 MB तक ही डाउनलोड कर सकता है। फ़ाइल को छोटा करें।")
+                    "\nबॉट 20 MB तक ही डाउनलोड कर सकता है। फ़ाइल को छोटा करें।"
+                    "\nAdmin: set TELEGRAM_API_ID and TELEGRAM_API_HASH to allow larger files.")
         return error_message("file_too_large", limit=app.settings.max_download_mb) + hint
     return None
 
@@ -74,7 +75,8 @@ async def on_document(message: Message, app: App):
         if error := _too_large(app, doc.file_size):
             return await message.answer(error)
         return await submit_job(app, message, message.from_user.id, "tts",
-                                {"file_id": doc.file_id, "name": safe_filename(doc.file_name, "speech")})
+                                {"file_id": doc.file_id, "message_id": message.message_id,
+                                 "size": doc.file_size or 0, "name": safe_filename(doc.file_name, "speech")})
     if is_audio_upload(doc.file_name, doc.mime_type):
         return await _submit_audio(message, app, doc, doc.file_name, ext or ".bin")
     await message.answer(error_message("unsupported_format"))
@@ -89,7 +91,8 @@ async def _submit_audio(message: Message, app: App, media, name: str | None, ext
         await message.answer(BotError("audio_too_long", limit=app.settings.max_audio_minutes).user_message)
         return
     await submit_job(app, message, message.from_user.id, "stt",
-                     {"file_id": media.file_id, "ext": ext, "name": safe_filename(name, "transcript")})
+                     {"file_id": media.file_id, "message_id": message.message_id,
+                      "size": media.file_size or 0, "ext": ext, "name": safe_filename(name, "transcript")})
 
 
 @router.message(F.text & ~F.text.startswith("/"))

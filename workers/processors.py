@@ -9,6 +9,7 @@ from aiogram.types import FSInputFile
 
 from config import Settings
 from database.repo import Preferences, Repo
+from services.storage.large_files import LargeFileDownloader
 from services.storage.tempfiles import JobStorage
 from services.stt.manager import STTManager
 from services.tts.manager import TTSManager
@@ -19,13 +20,14 @@ from workers.progress import Progress
 
 log = logging.getLogger(__name__)
 PREVIEW_LIMIT = 3500
+CLOUD_DOWNLOAD_LIMIT = 20 * 1024 * 1024
 
 
 class Processor:
     def __init__(self, bot: Bot, settings: Settings, repo: Repo, storage: JobStorage,
-                 tts: TTSManager, stt: STTManager):
+                 tts: TTSManager, stt: STTManager, large: LargeFileDownloader | None = None):
         self.bot, self.settings, self.repo, self.storage = bot, settings, repo, storage
-        self.tts, self.stt = tts, stt
+        self.tts, self.stt, self.large = tts, stt, large
 
     def _progress(self, job: dict) -> Progress:
         return Progress(self.bot, job["chat_id"], job["payload"].get("status_message_id"), job["id"])
@@ -42,8 +44,15 @@ class Processor:
         else:
             raise BotError("unknown", f"unknown job kind {job['kind']}")
 
-    async def _download(self, file_id: str, target) -> None:
+    async def _download(self, job: dict, target) -> None:
+        payload = job["payload"]
         temp = target.with_suffix(target.suffix + ".part")
+        if self.large and payload.get("size", 0) > CLOUD_DOWNLOAD_LIMIT:
+            await self.large.download(job["chat_id"], payload["message_id"], temp,
+                                      self.settings.max_download_bytes)
+            temp.replace(target)
+            return
+        file_id = payload["file_id"]
         try:
             await with_retry(lambda: self.bot.download(file_id, destination=temp,
                                                        timeout=self.settings.request_timeout),
@@ -80,7 +89,7 @@ class Processor:
             if not payload.get("file_id"):
                 raise BotError("interrupted", "input text was lost")
             await progress("⏳ Downloading file")
-            await self._download(payload["file_id"], source)
+            await self._download(job, source)
         data = source.read_bytes()
         text = decode_text(data)
         prefs = Preferences(**payload["prefs"])
@@ -110,16 +119,20 @@ class Processor:
         source = work / f"input{payload['ext']}"
         if not source.exists():
             await progress("⏳ Downloading file")
-            await self._download(payload["file_id"], source)
+            await self._download(job, source)
         prefs = Preferences(**payload["prefs"])
         result = await self.stt.transcribe(source, prefs.stt_lang, payload["provider"], work, progress)
 
         name = payload["name"]
-        outputs = [(f"{name}.txt", result.text)]
-        if prefs.srt and result.srt:
+        text = result.lyrics if prefs.lyrics else result.text
+        if not text:
+            raise BotError("no_speech")
+        want_srt = prefs.srt and not prefs.lyrics
+        outputs = [(f"{name}.txt", text)]
+        if want_srt and result.srt:
             outputs.append((f"{name}.srt", result.srt))
-        if len(result.text) <= PREVIEW_LIMIT:
-            await with_retry(lambda: self.bot.send_message(job["chat_id"], result.text, parse_mode=None),
+        if len(text) <= PREVIEW_LIMIT:
+            await with_retry(lambda: self.bot.send_message(job["chat_id"], text, parse_mode=None),
                              self.settings.retries)
         for filename, content in outputs:
             path = work / f"result{filename[len(name):]}"
@@ -127,7 +140,7 @@ class Processor:
             if path.stat().st_size > self.settings.max_upload_bytes:
                 raise BotError("file_too_large", limit=self.settings.max_upload_mb)
             await self._send(job, path, filename)
-        note = "" if result.srt or not prefs.srt else "\nSRT unavailable: this model returns no timestamps."
+        note = "" if result.srt or not want_srt else "\nSRT unavailable: this model returns no timestamps."
         minutes, seconds = divmod(int(result.duration), 60)
         await progress.finish(
             f"✅ Processing completed!\nLength: {minutes}m {seconds}s · Language: {result.language} · "

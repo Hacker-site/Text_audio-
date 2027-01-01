@@ -47,7 +47,8 @@ async def _edit(query: CallbackQuery, text: str, markup) -> None:
 @router.message(CommandStart())
 @router.message(Command("menu"))
 async def start(message: Message, app: App):
-    await message.answer(welcome(app), reply_markup=menus.main_menu(), parse_mode="HTML")
+    prefs = await app.repo.get_prefs(message.from_user.id)
+    await message.answer(welcome(app), reply_markup=menus.main_menu(prefs.lyrics), parse_mode="HTML")
 
 
 @router.message(Command("help"))
@@ -58,6 +59,16 @@ async def show_help(message: Message, app: App):
 @router.message(Command("id"))
 async def show_id(message: Message):
     await message.answer(f"Your Telegram ID: {message.from_user.id}")
+
+
+@router.callback_query(F.data == "lyrics:toggle")
+async def toggle_lyrics(query: CallbackQuery, app: App):
+    prefs = await app.repo.get_prefs(query.from_user.id)
+    prefs.lyrics = not prefs.lyrics
+    await app.repo.save_prefs(query.from_user.id, prefs)
+    await _edit(query, welcome(app), menus.main_menu(prefs.lyrics))
+    await query.answer("Song mode ON: TXT में सिर्फ़ गाने के बोल मिलेंगे। अब गाना भेजें।"
+                       if prefs.lyrics else "Song mode OFF", show_alert=True)
 
 
 @router.callback_query(F.data == "noop")
@@ -92,7 +103,7 @@ async def menu(query: CallbackQuery, app: App):
     user_id = query.from_user.id
     prefs = await app.repo.get_prefs(user_id)
     if page == "main":
-        await _edit(query, welcome(app), menus.main_menu())
+        await _edit(query, welcome(app), menus.main_menu(prefs.lyrics))
     elif page == "stt":
         await _edit(query, "🎤 Send me a voice message or an audio file.\nमुझे ऑडियो भेजें।", menus.back_menu())
     elif page == "tts":

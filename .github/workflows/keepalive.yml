@@ -1,0 +1,40 @@
+# Checks the Render service about every 5 minutes. A request also wakes a sleeping free service.
+# GitHub may start scheduled runs late, so an uptime monitor is a good second line of defence.
+name: Keep bot alive
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HEALTH_URL: ${{ vars.HEALTH_URL || 'https://textaudio-ozqg.onrender.com/health' }}
+      DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+    steps:
+      - name: Check the bot and restart it if it stays down
+        run: |
+          # Up to 5 attempts, because a sleeping service needs about a minute to wake.
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS --max-time 90 "$HEALTH_URL"; then
+              echo " - bot is running"
+              exit 0
+            fi
+            echo "attempt $attempt failed"
+            sleep 20
+          done
+          if [ -n "$DEPLOY_HOOK" ]; then
+            echo "Still down: asking Render to deploy again"
+            curl -fsS -X POST "$DEPLOY_HOOK" > /dev/null
+          fi
+          echo "::error::Bot did not answer"
+          exit 1

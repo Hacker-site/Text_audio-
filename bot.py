@@ -23,6 +23,7 @@ from handlers import inputs, menu
 from handlers.context import App
 from handlers.middlewares import AccessMiddleware
 from services.storage.github_backup import BackupError, GitHubBackup
+from services.storage.large_files import LargeFileDownloader
 from services.storage.tempfiles import JobStorage
 from services.stt.manager import STTManager
 from services.tts.manager import TTSManager
@@ -125,7 +126,11 @@ async def run(settings: Settings) -> None:
             log.info("%s providers: %s", kind, ", ".join(p.name for p in chain))
         else:
             log.error("%s has NO usable provider. Check the API key variables.", kind)
-    processor = Processor(bot, settings, repo, storage, tts, stt)
+    large = None
+    if settings.telegram_api_id and settings.telegram_api_hash and not settings.telegram_api_url:
+        large = LargeFileDownloader(settings.telegram_api_id, settings.telegram_api_hash, settings.bot_token)
+    log.info("Largest download: %d MB", settings.max_download_mb)
+    processor = Processor(bot, settings, repo, storage, tts, stt, large)
     queue = JobQueue(repo, storage, processor, processor.notify_error, settings.workers,
                      settings.max_queue_size, settings.max_active_jobs_per_user, settings.job_timeout)
     app = App(settings, repo, AccessControl(repo, settings.admin_ids, settings.default_mode), storage,
@@ -162,6 +167,8 @@ async def run(settings: Settings) -> None:
                 await backup.upload()
             except Exception:
                 log.exception("final database backup failed")
+        if large:
+            await large.close()
         if health:
             await health.cleanup()
         await bot.session.close()
@@ -174,6 +181,7 @@ def main() -> None:
         setup_logging(settings.log_level, (settings.bot_token, settings.google_tts_api_key,
                                            settings.openai_tts_api_key, settings.stt_api_key,
                                            settings.gemini_api_key,
+                                           settings.telegram_api_hash,
                                            settings.database_url, settings.github_backup_token))
         asyncio.run(run(settings))
     except ConfigError as exc:

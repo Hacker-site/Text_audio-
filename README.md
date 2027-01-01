@@ -105,6 +105,14 @@ journalctl -u voicebot -f
 
 For a paid plan, change `render.yaml` to `type: worker`, `plan: starter` and add a disk mounted at `/app/data`.
 
+## Keep-alive check
+
+`.github/workflows/keepalive.yml` requests `/health` about every 5 minutes. Set the repository variable `HEALTH_URL` if your address differs. Optionally add the secret `RENDER_DEPLOY_HOOK` (Render → Settings → Deploy Hook) to redeploy when the bot stays down. GitHub can delay or skip scheduled runs and disables them after 60 days without repository activity.
+
+## Song mode
+
+Turn on **🎵 Song mode** in the main menu: the TXT holds only the words, one line per phrase, with a blank line at musical breaks, and no SRT.
+
 ## Termux (testing only; not verified)
 
 ```bash
@@ -166,7 +174,9 @@ In private mode a new user sees **Request access**, and admins get Approve / Ban
 
 ## Files over 20 MB
 
-Telegram's cloud Bot API lets bots download 20 MB and upload 50 MB. For up to 2000 MB, run your own Bot API server (this setup has not been tested here):
+**Easy way (works on Render):** create an app at https://my.telegram.org → API development tools, then set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`. The bot fetches large files directly (default limit 500 MB, `MAX_DOWNLOAD_MB` up to 2000). Big files need matching free disk space. Results sent back are still limited to 50 MB per file.
+
+**Alternative: your own Bot API server** (also raises the upload limit; not tested here):
 
 1. Set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in `.env`.
 2. Log the bot out of the cloud API once: open `https://api.telegram.org/bot<TOKEN>/logOut`.

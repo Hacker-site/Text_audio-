@@ -22,10 +22,11 @@ def _markup(*rows) -> InlineKeyboardMarkup:
 BACK = _button("⬅️ Main menu", "menu:main")
 
 
-def main_menu() -> InlineKeyboardMarkup:
+def main_menu(lyrics: bool = False) -> InlineKeyboardMarkup:
     return _markup(
         [_button("🎤 Audio to Text", "menu:stt"), _button("📝 Text to Voice", "menu:tts")],
         [_button("🌐 Select Language", "menu:lang"), _button("🔊 Voice Settings", "menu:voice")],
+        [_button(f"🎵 Song mode (lyrics): {'ON' if lyrics else 'OFF'}", "lyrics:toggle")],
         [_button("📂 My Files", "menu:files"), _button("❓ Help", "menu:help")],
     )
 

@@ -12,7 +12,7 @@ from services.audio.chunking import plan_chunks
 from services.stt.base import STTProvider
 from services.stt.faster_whisper import FasterWhisperSTT
 from services.stt.openai_compatible import OpenAICompatibleSTT
-from services.stt.transcript import ChunkResult, Segment, merge_chunks, to_paragraphs, to_srt
+from services.stt.transcript import ChunkResult, Segment, merge_chunks, to_lyrics, to_paragraphs, to_srt
 from utils.errors import BotError, PermanentProviderError, ProviderError
 from utils.retry import retry
 
@@ -26,6 +26,7 @@ class TranscriptResult:
     language: str
     duration: float
     provider: str
+    lyrics: str = ""
 
 
 def build_stt_providers(s: Settings) -> dict[str, STTProvider]:
@@ -107,4 +108,4 @@ class STTManager:
         detected = max(set(languages), key=languages.count) if languages else language
         timed = all(r.timestamps for r in results)
         return TranscriptResult(to_paragraphs(segments), to_srt(segments) if timed else None,
-                                detected, duration, provider.name)
+                                detected, duration, provider.name, to_lyrics(segments))

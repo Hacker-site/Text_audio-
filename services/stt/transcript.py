@@ -58,6 +58,24 @@ def to_paragraphs(segments: list[Segment], gap: float = 2.0, max_sentences: int 
     return "\n\n".join(paragraphs)
 
 
+_SOUND_TAGS = re.compile(r"[\[(][^\])]*(?:music|applause|instrumental|संगीत)[^\])]*[\])]|[♪♫🎵🎶]+", re.I)
+
+
+def to_lyrics(segments: list[Segment], stanza_gap: float = 2.5) -> str:
+    """Only the sung words: one line per phrase, a blank line at musical breaks."""
+    text, previous_end = "", None
+    for seg in segments:
+        lines = [x.strip(" -") for x in re.split(r"(?<=[.!?।॥])\s+", _SOUND_TAGS.sub("", seg.text))]
+        lines = [x for x in lines if any(c.isalnum() for c in x)]
+        if not lines:
+            continue
+        if text:
+            text += "\n\n" if seg.start - previous_end >= stanza_gap else "\n"
+        text += "\n".join(lines)
+        previous_end = seg.end
+    return text
+
+
 def _stamp(seconds: float) -> str:
     ms = max(0, round(seconds * 1000))
     hours, ms = divmod(ms, 3_600_000)

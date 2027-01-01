@@ -21,6 +21,7 @@ class Preferences:
     audio_format: str = "mp3"
     stt_lang: str = "auto"
     srt: bool = True
+    lyrics: bool = False     # song mode: TXT with only the words, one line per phrase
 
 
 def now() -> int:
